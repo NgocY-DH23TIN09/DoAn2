@@ -47,6 +47,9 @@ form label { display: block; font-weight: 600; margin-bottom: .5rem; }
 input[type="file"] { max-width: 100%; }
 fieldset { border: 0; min-width: 0; padding: 0; margin: 0 0 1rem; }
 .configuration { margin-bottom: 1rem; }
+.saved-accounts { margin-bottom: 1rem; }
+.saved-account { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.saved-account > div { flex: 1 1 15rem; min-width: 0; }
 .configuration summary { font-weight: 700; cursor: pointer; }
 .config-content { margin-top: 1rem; }
 .api-links, .oauth-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }

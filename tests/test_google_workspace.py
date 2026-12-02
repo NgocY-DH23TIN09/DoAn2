@@ -173,6 +173,91 @@ def test_partial_google_consent_does_not_create_connection(workspace_user, monke
     result = client.get(workspace.CALLBACK_PATH, params=_start(client, headers), follow_redirects=False)
     assert result.headers["location"].endswith("=permissions")
     assert not client.get("/api/v1/google/status", headers=headers).json()["connected"]
+    assert client.get("/api/v1/google/status", headers=headers).json()["accounts"] == []
+
+
+def test_saved_google_account_survives_disconnect_and_reconnects_without_config(workspace_user, monkeypatch):
+    client, headers, user_id = workspace_user
+    _stub_google_authorization(monkeypatch)
+    client.get(workspace.CALLBACK_PATH, params=_start(client, headers), follow_redirects=False)
+    assert client.get("/api/v1/google/status", headers=headers).json()["accounts"] == [
+        {"email": EMAIL, "connected": True},
+    ]
+    client.delete("/api/v1/google/connection", headers=headers)
+    status = client.get("/api/v1/google/status", headers=headers).json()
+    assert status["configured"] and not status["connected"]
+    assert status["accounts"] == [{"email": EMAIL, "connected": False}]
+    record = google_workspace_collection.find_one({"_id": user_id})
+    assert "connection" not in record and "credentials" not in str(record)
+
+    reconnect = client.post("/api/v1/google/connect", params={"email": EMAIL.upper()}, headers=headers)
+    assert reconnect.is_success
+    query = parse_qs(urlsplit(reconnect.json()["authorization_url"]).query)
+    assert query["login_hint"] == [EMAIL]
+    reply = client.get(workspace.CALLBACK_PATH, params={
+        "state": query["state"][0], "code": "test-authorization-code",
+    }, follow_redirects=False)
+    assert reply.headers["location"].endswith("=connected")
+    assert client.get("/api/v1/google/status", headers=headers).json()["accounts"] == [
+        {"email": EMAIL, "connected": True},
+    ]
+
+
+def test_multiple_saved_accounts_are_private_to_user_and_oauth_client(workspace_user, monkeypatch):
+    client, headers, user_id = workspace_user
+    _stub_google_authorization(monkeypatch)
+    client.get(workspace.CALLBACK_PATH, params=_start(client, headers), follow_redirects=False)
+    client_id = workspace.load_client().client_id
+    google_workspace_collection.update_one({"_id": user_id}, {"$set": {
+        "saved_accounts.second": {"client_id": client_id, "email": "second@example.com"},
+        "saved_accounts.other_client": {"client_id": "another-client", "email": "hidden@example.com"},
+    }})
+    other_id = uuid4().hex
+    google_workspace_collection.insert_one({"_id": other_id, "saved_accounts": {
+        "private": {"client_id": client_id, "email": "private@example.com"},
+    }})
+    try:
+        accounts = client.get("/api/v1/google/status", headers=headers).json()["accounts"]
+        assert [account["email"] for account in accounts] == [EMAIL, "second@example.com"]
+        for email in ["hidden@example.com", "private@example.com", "unknown@example.com"]:
+            assert client.post("/api/v1/google/connect", params={"email": email}, headers=headers).status_code == 404
+        response = client.post("/api/v1/google/connect", params={"email": "second@example.com"}, headers=headers)
+        assert parse_qs(urlsplit(response.json()["authorization_url"]).query)["login_hint"] == ["second@example.com"]
+    finally:
+        google_workspace_collection.delete_one({"_id": other_id})
+
+
+def test_disconnect_remembers_existing_legacy_connection(workspace_user, monkeypatch):
+    client, headers, user_id = workspace_user
+    _stub_google_authorization(monkeypatch)
+    client.get(workspace.CALLBACK_PATH, params=_start(client, headers), follow_redirects=False)
+    google_workspace_collection.update_one({"_id": user_id}, {"$unset": {"saved_accounts": ""}})
+    assert client.get("/api/v1/google/status", headers=headers).json()["accounts"] == [
+        {"email": EMAIL, "connected": True},
+    ]
+    client.delete("/api/v1/google/connection", headers=headers)
+    client.delete("/api/v1/google/connection", headers=headers)
+    assert client.get("/api/v1/google/status", headers=headers).json()["accounts"] == [
+        {"email": EMAIL, "connected": False},
+    ]
+
+
+def test_switching_accounts_preserves_legacy_account(workspace_user, monkeypatch):
+    client, headers, user_id = workspace_user
+    _stub_google_authorization(monkeypatch)
+    client.get(workspace.CALLBACK_PATH, params=_start(client, headers), follow_redirects=False)
+    google_workspace_collection.update_one({"_id": user_id}, {"$unset": {"saved_accounts": ""}})
+    exchange = workspace.exchange_code
+
+    def second_account(*args):
+        credentials, _ = exchange(*args)
+        return credentials, "second@example.com"
+
+    monkeypatch.setattr(workspace, "exchange_code", second_account)
+    client.get(workspace.CALLBACK_PATH, params=_start(client, headers), follow_redirects=False)
+    assert client.get("/api/v1/google/status", headers=headers).json()["accounts"] == [
+        {"email": EMAIL, "connected": False}, {"email": "second@example.com", "connected": True},
+    ]
 
 
 def _admin_headers(client):

@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="referrer" content="no-referrer">
     <title>Google Lịch & Drive — NexusOffice</title>
-    <link rel="stylesheet" href="/static/css/google-workspace.css">
-    <script src="/static/js/google-workspace.js" defer></script>
+    <link rel="stylesheet" href="/static/css/google-workspace.css?v=2">
+    <script src="/static/js/google-workspace.js?v=2" defer></script>
     <link rel="stylesheet" href="/static/css/responsive.css?v=1">
 </head>
 <body class="workspace-google">
@@ -30,9 +30,15 @@
                 <button id="disconnectGoogle" class="secondary" hidden>Ngắt liên kết</button>
             </div>
         </section>
+        <section id="savedGoogleAccounts" class="panel saved-accounts" aria-labelledby="savedAccountsTitle" hidden>
+            <h2 id="savedAccountsTitle">Tài khoản Google đã lưu</h2>
+            <p>Chọn tài khoản để kết nối lại. Cấu hình Google đã được lưu, bạn không cần nhập lại Client ID hay Client Secret.</p>
+            <ul id="savedAccountsList" class="entries"></ul>
+        </section>
         <details id="googleConfig" class="panel configuration" hidden>
-            <summary>Cấu hình Google Calendar API và Google Drive API</summary>
+            <summary id="googleConfigSummary">Cấu hình Google Calendar API và Google Drive API</summary>
             <div class="config-content">
+                <p>Chỉ cần cấu hình một lần cho hệ thống. Các tài khoản Google dùng chung cấu hình này và được lưu riêng theo người dùng NexusOffice sau khi cấp quyền thành công.</p>
                 <p>Bật cả hai API trong cùng một project. NexusOffice dùng một OAuth client loại Web application để kết nối tài khoản Google.</p>
                 <div class="api-links" aria-label="Dịch vụ Google cần bật">
                     <div>

@@ -38,7 +38,7 @@ function showCallbackResult() {
     const result = new URLSearchParams(window.location.search).get("google");
     if (!result) return;
     const messages = new Map([
-        ["connected", "Đã liên kết tài khoản Google."],
+        ["connected", "Đã kết nối và lưu tài khoản Google để sử dụng lần sau."],
         ["cancelled", "Bạn đã dừng cấp quyền Google."],
         ["expired", "Phiên cấp quyền đã hết hạn. Hãy chọn Kết nối Google để bắt đầu lại."],
         ["permissions", "Hãy kết nối lại và cấp đủ quyền Google Lịch, Google Drive và email tài khoản."],
@@ -48,24 +48,55 @@ function showCallbackResult() {
     window.history.replaceState(null, "", "/google-workspace");
 }
 
+function renderSavedAccounts(accounts) {
+    const list = byId("savedAccountsList");
+    list.replaceChildren();
+    byId("savedGoogleAccounts").hidden = accounts.length === 0;
+    for (const account of accounts) {
+        const item = document.createElement("li");
+        item.className = "saved-account";
+        const identity = document.createElement("div");
+        const email = document.createElement("strong");
+        email.textContent = account.email;
+        const state = document.createElement("small");
+        state.textContent = account.connected ? "Đang kết nối" : "Đã lưu · Sẵn sàng kết nối lại";
+        identity.append(email, state);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "secondary";
+        button.textContent = account.connected ? "Kết nối lại" : "Kết nối tài khoản này";
+        button.setAttribute("aria-label", `Kết nối lại ${account.email}`);
+        button.addEventListener("click", () => startConnection(account.email));
+        item.append(identity, button);
+        list.append(item);
+    }
+}
+
 async function loadStatus() {
     const statusText = byId("connectionStatus");
     try {
         const status = await api("/status");
         connectButton.hidden = !status.configured;
-        connectButton.textContent = status.connected ? "Kết nối lại" : "Kết nối Google";
+        const accounts = status.accounts || [];
+        renderSavedAccounts(accounts);
+        connectButton.textContent = accounts.length ? "Thêm tài khoản Google" : "Kết nối Google";
         disconnectButton.hidden = !status.connected;
         if (status.can_configure && configPanel.hidden && !status.configured) {
             configPanel.open = true;
         }
         configPanel.hidden = !status.can_configure;
         byId("oauthRedirectUri").value = status.setup_redirect_uri || "";
+        byId("googleConfigSummary").textContent = status.configured
+            ? "Cấu hình Google đã lưu · Chỉ mở khi cần thay đổi"
+            : "Cấu hình Google Calendar API và Google Drive API";
         byId("googleServices").hidden = !status.connected;
         if (status.connected) {
             statusText.textContent = `Đang dùng ${status.email}`;
             await Promise.all([loadCalendar(), loadDrive()]);
         } else {
-            statusText.textContent = status.message || "Kết nối tài khoản để dùng Google Lịch và Drive.";
+            statusText.textContent = status.message || (accounts.length
+                ? "Chọn tài khoản đã lưu bên dưới để dùng Google Lịch và Drive."
+                : "Kết nối lần đầu để lưu tài khoản Google và dùng lại ở những lần sau.");
             if (!status.configured && !status.can_configure) {
                 statusText.textContent += " Liên hệ quản trị viên để nhập cấu hình Google.";
             }
@@ -197,15 +228,26 @@ async function loadDrive(pageToken = null) {
     }
 }
 
-connectButton.addEventListener("click", async () => {
-    connectButton.disabled = true;
+async function startConnection(email = null) {
+    const buttons = [connectButton, ...byId("savedAccountsList").querySelectorAll("button")];
+    if (buttons.some(button => button.disabled)) return;
+    buttons.forEach(button => { button.disabled = true; });
     setNotice("");
     try {
-        const data = await api("/connect", { method: "POST" });
+        const query = email ? `?email=${encodeURIComponent(email)}` : "";
+        const data = await api(`/connect${query}`, { method: "POST" });
         window.location.assign(data.authorization_url);
     } catch (error) {
         setNotice(error.message);
+        buttons.forEach(button => { button.disabled = false; });
+    }
+}
+
+connectButton.addEventListener("click", () => startConnection());
+window.addEventListener("pageshow", event => {
+    if (event.persisted) {
         connectButton.disabled = false;
+        loadStatus();
     }
 });
 
@@ -213,7 +255,7 @@ disconnectButton.addEventListener("click", async () => {
     disconnectButton.disabled = true;
     try {
         await api("/connection", { method: "DELETE" });
-        setNotice("Đã ngắt liên kết Google trong NexusOffice.");
+        setNotice("Đã ngắt kết nối. Tài khoản và cấu hình vẫn được nhớ để bạn kết nối lại khi cần.");
         await loadStatus();
     } catch (error) {
         setNotice(error.message);

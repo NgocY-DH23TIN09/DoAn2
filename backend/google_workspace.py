@@ -136,9 +136,9 @@ def secret_hash(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def authorization_url(client: OAuthClient, state: str, verifier: str) -> str:
+def authorization_url(client: OAuthClient, state: str, verifier: str, *, email: str | None = None) -> str:
     challenge = urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    return f"{AUTH_URL}?" + urlencode({
+    params = {
         "client_id": client.client_id,
         "redirect_uri": client.redirect_uri,
         "response_type": "code",
@@ -147,8 +147,11 @@ def authorization_url(client: OAuthClient, state: str, verifier: str) -> str:
         "code_challenge": challenge,
         "code_challenge_method": "S256",
         "access_type": "offline",
-        "prompt": "select_account consent",
-    })
+        "prompt": "consent" if email else "select_account consent",
+    }
+    if email:
+        params["login_hint"] = email
+    return f"{AUTH_URL}?" + urlencode(params)
 
 
 def exchange_code(client: OAuthClient, code: str, verifier: str) -> tuple[Credentials, str]:
@@ -203,16 +206,63 @@ def _seal_credentials(credentials: Credentials) -> str:
 
 
 def save_connection(user_id: str, state_hash: str, client: OAuthClient, credentials: Credentials, email: str) -> bool:
+    account_key = secret_hash(client.client_id + ":" + email.casefold())
+    values = {"connection": {
+        "id": uuid4().hex,
+        "client_id": client.client_id,
+        "email": email,
+        "credentials": _seal_credentials(credentials),
+    }, f"saved_accounts.{account_key}": {"client_id": client.client_id, "email": email}}
+    previous = google_workspace_collection.find_one({"_id": user_id}, {"connection": 1}) or {}
+    previous = previous.get("connection", {})
+    if previous.get("email") and previous.get("client_id"):
+        previous_key = secret_hash(previous["client_id"] + ":" + previous["email"].casefold())
+        if previous_key != account_key:
+            values[f"saved_accounts.{previous_key}"] = {
+                "client_id": previous["client_id"], "email": previous["email"],
+            }
     result = google_workspace_collection.update_one(
         {"_id": user_id, "pending.state_hash": state_hash, "pending.claimed": True},
-        {"$set": {"connection": {
-            "id": uuid4().hex,
-            "client_id": client.client_id,
-            "email": email,
-            "credentials": _seal_credentials(credentials),
-        }}, "$unset": {"pending": ""}},
+        {"$set": values, "$unset": {"pending": ""}},
     )
     return result.matched_count == 1
+
+
+def saved_accounts(user_id: str, client: OAuthClient) -> list[dict]:
+    record = google_workspace_collection.find_one(
+        {"_id": user_id}, {"saved_accounts": 1, "connection.email": 1, "connection.client_id": 1}
+    ) or {}
+    accounts = {
+        account["email"].casefold(): account["email"]
+        for account in record.get("saved_accounts", {}).values()
+        if account.get("client_id") == client.client_id and account.get("email")
+    }
+    connection = record.get("connection", {})
+    active_email = connection.get("email") if connection.get("client_id") == client.client_id else None
+    if active_email:
+        accounts[active_email.casefold()] = active_email
+    return [
+        {"email": email, "connected": bool(active_email and email.casefold() == active_email.casefold())}
+        for email in sorted(accounts.values(), key=str.casefold)
+    ]
+
+
+def disconnect_connection(user_id: str) -> None:
+    record = google_workspace_collection.find_one({"_id": user_id}, {"connection": 1}) or {}
+    connection = record.get("connection", {})
+    changes = {"$unset": {"connection": "", "pending": ""}}
+    if connection.get("email") and connection.get("client_id"):
+        key = secret_hash(connection["client_id"] + ":" + connection["email"].casefold())
+        changes["$set"] = {f"saved_accounts.{key}": {
+            "email": connection["email"], "client_id": connection["client_id"],
+        }}
+    # Preserve remembered accounts, including connections created before this feature.
+    query = {"_id": user_id}
+    if connection:
+        query["connection.id"] = connection["id"]
+    else:
+        query["connection"] = {"$exists": False}
+    google_workspace_collection.update_one(query, changes)
 
 
 def connected_email(user_id: str, client: OAuthClient) -> str | None:

@@ -60,7 +60,7 @@ def _origin(request: Request) -> str:
 def status(request: Request, user: dict = Depends(_active_user)):
     setup_uri = f"{_origin(request)}{workspace.CALLBACK_PATH}"
     response = {
-        "configured": False, "connected": False, "email": None,
+        "configured": False, "connected": False, "email": None, "accounts": [],
         "can_configure": user.get("role") == "admin", "setup_redirect_uri": setup_uri,
     }
     try:
@@ -73,6 +73,7 @@ def status(request: Request, user: dict = Depends(_active_user)):
         "configured": True,
         "connected": email is not None,
         "email": email,
+        "accounts": workspace.saved_accounts(user["id"], client),
         "redirect_uri": client.redirect_uri,
     }
 
@@ -125,7 +126,10 @@ async def configure(request: Request, response: Response, user: dict = Depends(_
 
 
 @router.post("/connect")
-def connect(request: Request, response: Response, user: dict = Depends(_active_user)):
+def connect(
+    request: Request, response: Response, user: dict = Depends(_active_user),
+    email: str | None = Query(default=None, max_length=254),
+):
     origin = _origin(request)
     try:
         client = workspace.load_client(origin)
@@ -134,6 +138,15 @@ def connect(request: Request, response: Response, user: dict = Depends(_active_u
     if client.redirect_uri != f"{origin}{workspace.CALLBACK_PATH}":
         expected_origin = client.redirect_uri.removesuffix(workspace.CALLBACK_PATH)
         raise HTTPException(status_code=409, detail=f"Hãy mở NexusOffice tại {expected_origin} để kết nối Google.")
+
+    if email is not None:
+        account = next((
+            account for account in workspace.saved_accounts(user["id"], client)
+            if account["email"].casefold() == email.casefold()
+        ), None)
+        if account is None:
+            raise HTTPException(status_code=404, detail="Tài khoản Google chưa được lưu. Chọn Thêm tài khoản Google để kết nối lần đầu.")
+        email = account["email"]
 
     state = secrets.token_urlsafe(32)
     browser_nonce = secrets.token_urlsafe(32)
@@ -151,7 +164,7 @@ def connect(request: Request, response: Response, user: dict = Depends(_active_u
         httponly=True, samesite="lax", secure=origin.startswith("https://"),
     )
     response.headers["Cache-Control"] = "no-store"
-    return {"authorization_url": workspace.authorization_url(client, state, verifier)}
+    return {"authorization_url": workspace.authorization_url(client, state, verifier, email=email)}
 
 
 def _callback_result(result: str, *, clear_cookie: bool = True) -> RedirectResponse:
@@ -208,7 +221,7 @@ def callback_alias(request: Request, state: str = "", code: str = "", error: str
 
 @router.delete("/connection")
 def disconnect(user: dict = Depends(_active_user)):
-    google_workspace_collection.delete_one({"_id": user["id"]})
+    workspace.disconnect_connection(user["id"])
     return {"connected": False}
 
 

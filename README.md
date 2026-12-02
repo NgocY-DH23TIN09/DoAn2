@@ -82,3 +82,7 @@ NexusOffice dùng OCR cho các trang PDF thiếu lớp chữ, tối đa 20 trang
 - `ai_assistant/`: trích xuất nội dung, tóm tắt và lưu lịch sử AI.
 - `frontend/`: giao diện HTML/CSS/JavaScript.
 - `tests/`: kiểm thử API và trợ lý AI.
+  ## DEMO
+  - Link demo: https://doan2s.onrender.com
+  - pass: admin/ Admin@1234567
+  

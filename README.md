@@ -87,7 +87,7 @@ Khi ứng dụng khởi động, `ensure_database_schema()` tạo chỉ mục du
 - Chạy test với MongoDB cục bộ tại `127.0.0.1:27028`: `.\venv\Scripts\python.exe -m pytest -q`. Nếu dùng máy chủ kiểm thử khác, đặt `TEST_MONGODB_URI`. Mỗi lần chạy tạo một database ngẫu nhiên có tiền tố `nexusoffice_test_` và dọn database đó khi kết thúc.
 - Index và dữ liệu khởi tạo được thiết lập khi ứng dụng chạy lifespan, sau khi kết nối MongoDB.
 - Lịch làm việc nhập theo giờ Việt Nam. API lưu và trả UTC có offset. Phiếu trình ký hiện hỗ trợ một cấp duyệt.
-- Trang [demo](/demo) dùng dữ liệu và chatbot mô phỏng. Giao diện làm việc chính mở tại `/dashboard` sau khi đăng nhập.
+- Trang [demo](/demo) dùng dữ liệu và chatbot mô phỏng, mở được không cần đăng nhập bằng liên kết **Xem bản demo trên máy tính và điện thoại** ở trang đăng nhập. Trên điện thoại và máy tính bảng, dùng nút **☰** để mở menu; trợ lý AI mở thành khung riêng, còn bảng dữ liệu hỗ trợ cuộn ngang. Giao diện làm việc chính mở tại `/dashboard` sau khi đăng nhập.
 
 ## Kết nối Google Lịch và Google Drive
 

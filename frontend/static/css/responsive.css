@@ -1,0 +1,141 @@
+/* Shared layout for the demo and application pages. */
+[hidden] { display: none !important; }
+body { overflow-wrap: anywhere; }
+input, select, textarea { min-width: 0; max-width: 100%; }
+img, video, canvas { max-width: 100%; }
+.app-shell { height: 100vh; height: 100dvh; }
+.app-shell > aside { min-height: 0; }
+.app-shell > aside:first-of-type { overflow-y: auto; }
+.app-shell main > *, .workspace-page main > *,
+.app-shell .grid > *, .workspace-page .grid > *,
+.app-shell .flex-1, .workspace-page .flex-1 { min-width: 0; }
+.app-shell #ai-drawer > :first-child,
+.app-shell #ai-drawer > :last-child { flex-shrink: 0; }
+.app-shell #chat-box { min-height: 0; }
+.mobile-menu-button, .mobile-menu-close { display: none; }
+.mobile-backdrop { display: none; }
+.table-scroll { max-width: 100%; overflow-x: auto; }
+.table-scroll table { min-width: 36rem; }
+.demo-link {
+    display: block;
+    margin-bottom: .75rem;
+    padding: .65rem;
+    border-radius: .65rem;
+    color: #4338ca;
+    background: #eef2ff;
+    font-weight: 600;
+    text-decoration: none;
+}
+.demo-link:hover { text-decoration: underline; }
+
+@media (max-width: 1279px) {
+    .workspace-page > header { flex-wrap: wrap; gap: .75rem; }
+    .workspace-page > header > div:first-child { flex-wrap: wrap; gap: 1rem; }
+}
+
+/* Keep the workspace usable when the AI panel is open on small laptops. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+    .app-shell > aside:first-of-type { width: 14rem; }
+    .app-shell #ai-drawer { width: 18rem; }
+    .app-shell main .lg\:grid-cols-2,
+    .app-shell main .lg\:grid-cols-3 { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 1023px) {
+    .app-shell > aside:first-of-type {
+        display: none;
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: min(19rem, calc(100vw - 3rem));
+        height: 100dvh;
+        z-index: 60;
+        box-shadow: 12px 0 40px rgb(15 23 42 / .25);
+    }
+    .app-shell.menu-open > aside:first-of-type { display: flex; }
+    .mobile-menu-button, .mobile-menu-close {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        min-width: 44px;
+        min-height: 44px;
+        border: 1px solid #cbd5e1;
+        border-radius: .65rem;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+    }
+    .mobile-menu-button { font-size: 1.3rem; }
+    .mobile-menu-close { align-self: flex-end; margin: .5rem .75rem 0; }
+    .mobile-backdrop:not([hidden]) {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 55;
+        background: rgb(15 23 42 / .6);
+        backdrop-filter: blur(3px);
+    }
+    .app-shell #ai-drawer:not(.hidden) {
+        position: fixed;
+        inset: 0 0 0 auto;
+        width: min(26rem, 100vw);
+        height: 100dvh;
+        z-index: 60;
+        box-shadow: -12px 0 40px rgb(15 23 42 / .25);
+    }
+    .app-shell header { gap: .6rem; padding-inline: 1rem; }
+    .app-shell header > .relative { flex: 1; width: auto; min-width: 0; }
+    .app-shell header > .flex { flex-shrink: 0; }
+    .app-shell main { padding: 1rem; }
+}
+
+@media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+        font-size: 16px !important; /* Avoid automatic form zoom on iOS. */
+    }
+    button, a, input, select, textarea { touch-action: manipulation; }
+    button:focus-visible, a:focus-visible { outline: 3px solid #818cf8; outline-offset: 2px; }
+    .app-shell header > .flex { gap: .25rem; }
+    .app-shell header button[onclick="toggleAI()"] { padding-inline: .65rem; min-height: 44px; }
+    .app-shell header button[onclick="toggleAI()"] span { display: none; }
+    .app-shell main .grid-cols-2 { grid-template-columns: minmax(0, 1fr); }
+    .app-shell main .flex.items-center.justify-between,
+    .workspace-page main .flex.items-center.justify-between { flex-wrap: wrap; gap: .75rem; }
+    .app-shell main .p-6 { padding: 1rem; }
+    .app-shell #reportKpiCards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .workspace-page > header { padding: .75rem 1rem; flex-wrap: wrap; gap: .75rem; }
+    .workspace-page > header > div:first-child { width: 100%; flex-wrap: wrap; gap: .75rem; }
+    .workspace-page > header nav {
+        display: flex;
+        width: 100%;
+        overflow-x: auto;
+        white-space: nowrap;
+        gap: 1rem;
+        padding-block: .5rem;
+    }
+    .workspace-page > header nav a { flex-shrink: 0; padding-block: .3rem; }
+    .workspace-page > header > div:last-child:not(:first-child) { width: 100%; flex-wrap: wrap; }
+    .workspace-page > header .relative { flex: 1 1 12rem; min-width: 0; }
+    .workspace-page > header input { width: 100%; }
+    .workspace-page > main { padding: 1rem; gap: 1rem; }
+    .workspace-page > main > section { padding: 1rem; }
+    .workspace-page #documentList { max-height: 55dvh; }
+    .workspace-page #uploadModal > div { max-height: calc(100dvh - 2rem); overflow-y: auto; padding: 1rem; }
+    .workspace-page .document-viewer { width: calc(100% - 1rem); height: 94dvh; }
+    .tasks-page .card-header-modern { flex-wrap: wrap; gap: .75rem; }
+    .tasks-page .card-header-modern select { width: 100% !important; }
+    .tasks-page .page-header h2 { font-size: 1.5rem; }
+    .tasks-page #createTaskForm .col-6 { width: 100%; }
+    .tasks-page .table-modern { min-width: 36rem; }
+    .login-page .login-form-panel { min-height: 100dvh; }
+    .login-page .login-card { padding: 1.25rem 1rem; }
+    .workspace-google nav { gap: .75rem; padding-block: .75rem; }
+    .workspace-google .panel { padding: 1rem; }
+    .workspace-google .actions { align-items: stretch; }
+    .workspace-google button { min-height: 44px; }
+    .workspace-google .actions > input { flex-basis: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .app-shell > aside { transition: none; }
+}

@@ -16,8 +16,10 @@
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         .ai-gradient { background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); }
     </style>
+    <link rel="stylesheet" href="/static/css/responsive.css?v=1">
+    <script src="/static/js/responsive.js?v=1" defer></script>
 </head>
-<body class="bg-slate-50 text-slate-800 font-sans h-screen flex overflow-hidden">
+<body class="app-shell bg-slate-50 text-slate-800 font-sans h-screen flex overflow-hidden">
 
     <!-- 1. LEFT SIDEBAR (Thanh điều hướng trái) -->
     <aside class="w-64 bg-slate-900 text-slate-300 flex flex-col justify-between transition-all duration-300 shrink-0">
@@ -99,6 +101,10 @@
 
         <!-- WORKSPACE CONTENT (Thay đổi theo Tab) -->
         <main class="flex-1 overflow-y-auto p-6">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-800">
+                <span>Bản demo · Dữ liệu và chatbot mô phỏng</span>
+                <a href="/login" class="font-semibold underline underline-offset-2">Đăng nhập hệ thống</a>
+            </div>
             
             <!-- TAB 1: DASHBOARD -->
             <div id="tab-dashboard" class="tab-content space-y-6">
@@ -254,7 +260,7 @@
     </div>
 
     <!-- 3. RIGHT DRAWER: AI COPILOT PANEL (Ngăn Trợ lý thông minh) -->
-    <aside id="ai-drawer" class="w-80 bg-white border-l border-slate-200 flex flex-col shrink-0 transition-all duration-300">
+    <aside id="ai-drawer" class="hidden w-80 bg-white border-l border-slate-200 flex flex-col shrink-0 transition-all duration-300">
         <!-- Header -->
         <div class="h-16 px-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
             <div class="flex items-center gap-2">

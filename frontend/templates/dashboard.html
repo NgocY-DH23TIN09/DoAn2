@@ -32,8 +32,10 @@
     </style>
     <script src="/static/js/global-prefs.js"></script>
     <style>[hidden] { display: none !important; }</style>
+    <link rel="stylesheet" href="/static/css/responsive.css?v=1">
+    <script src="/static/js/responsive.js?v=1" defer></script>
 </head>
-<body class="bg-slate-50 text-slate-800 font-sans h-screen flex overflow-hidden">
+<body class="app-shell bg-slate-50 text-slate-800 font-sans h-screen flex overflow-hidden">
     <!-- SIDEBAR 11 PHÂN HỆ -->
     <aside class="w-64 bg-slate-900 text-slate-300 flex flex-col justify-between transition-all duration-300 shrink-0">
         <div class="flex flex-col min-h-0">
@@ -356,7 +358,7 @@
                                 <option value="rejected">Từ chối</option>
                             </select>
                         </div>
-                        <div class="overflow-hidden rounded-lg border border-slate-200">
+                        <div class="table-scroll rounded-lg border border-slate-200">
                             <table class="w-full text-left">
                                 <thead class="bg-slate-50 text-slate-700 text-sm">
                                     <tr>
@@ -420,7 +422,7 @@
                 </div>
                 <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
                     <h3 class="font-bold text-lg mb-4">Danh Sách Nhân Sự</h3>
-                    <div class="overflow-x-auto">
+                    <div class="table-scroll">
                         <table class="w-full text-left text-sm">
                             <thead class="bg-slate-50 border-b">
                                 <tr>
@@ -526,7 +528,7 @@
                             <input type="checkbox" id="cfgTwoStep" disabled class="w-4 h-4 accent-indigo-600">
                             <label for="cfgTwoStep" class="text-sm" data-i18n="two_step_label">Trình ký hai cấp chưa được hỗ trợ</label>
                         </div>
-                        <div id="permissionMatrix" class="overflow-x-auto"></div>
+                        <div id="permissionMatrix" class="table-scroll"></div>
                         <p id="settingsStatus" role="status" class="text-xs text-slate-600"></p>
 
                         <div class="pt-3">

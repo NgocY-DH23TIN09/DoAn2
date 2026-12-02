@@ -23,7 +23,9 @@ Mở `.env`, đặt `SECRET_KEY` ngẫu nhiên dài tối thiểu 32 ký tự v�
 .\venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Mở `http://127.0.0.1:8000`. Giao diện đăng nhập ở `/login`; các API quản lý yêu cầu Bearer token. Trong môi trường phát triển mới, tài khoản mẫu là `admin / Admin@123`. Với `APP_ENV=production`, đặt `ADMIN_INITIAL_PASSWORD` dài ít nhất 12 ký tự để tạo admin; nếu database hiện có vẫn dùng mật khẩu mẫu, ứng dụng sẽ từ chối khởi động.
+Mở `http://127.0.0.1:8000`. Giao diện đăng nhập ở `/login`; các API quản lý yêu cầu Bearer token. Trong môi trường phát triển mới, tài khoản mẫu là `admin / Admin@123`. Với `APP_ENV=production`, đặt `ADMIN_INITIAL_PASSWORD` riêng tư dài ít nhất 12 ký tự, không chứa `replace_with`, để tạo admin. Nếu database hiện có vẫn dùng mật khẩu mẫu, ứng dụng thay bằng mật khẩu này khi khởi động; nếu thiếu cấu hình hợp lệ, ứng dụng từ chối khởi động. Mật khẩu admin đã đổi khỏi mẫu sẽ được giữ nguyên.
+
+Khi triển khai trên Render, vào service → **Environment**, đặt `APP_ENV=production` và `ADMIN_INITIAL_PASSWORD` như trên. Đưa phiên bản code mới lên nhánh triển khai rồi chọn **Save, rebuild, and deploy** để áp dụng. Chỉnh `.env` trên máy cá nhân không tự cập nhật biến môi trường của Render. Sau khi chuyển đổi mật khẩu mẫu thành công, đăng nhập bằng `admin` và mật khẩu đã cấu hình; có thể gỡ `ADMIN_INITIAL_PASSWORD` nếu không cần khởi tạo admin nữa.
 
 ## Chức năng chính
 

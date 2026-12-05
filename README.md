@@ -84,7 +84,7 @@ Khi ứng dụng khởi động, `ensure_database_schema()` tạo chỉ mục du
 
 - `GET /api/health`: kiểm tra kết nối database.
 - `GET /api/v1/assistant/integrations`: trạng thái MongoDB và Gemini.
-- Chạy test với MongoDB cục bộ tại `127.0.0.1:27028`: `.\venv\Scripts\python.exe -m pytest -q`. Nếu dùng máy chủ kiểm thử khác, đặt `TEST_MONGODB_URI`. Mỗi lần chạy tạo một database ngẫu nhiên có tiền tố `nexusoffice_test_` và dọn database đó khi kết thúc.
+- Chạy test với MongoDB cục bộ tại `127.0.0.1:27028`: `.\venv\Scripts\python.exe -m pytest -q`. Nếu MongoDB chạy ở cổng khác, đặt `TEST_MONGODB_URI` (ví dụ: `$env:TEST_MONGODB_URI='mongodb://127.0.0.1:27017/'`) trước khi chạy. Mỗi lần chạy tạo một database ngẫu nhiên có tiền tố `nexusoffice_test_` và dọn database đó khi kết thúc.
 - Index và dữ liệu khởi tạo được thiết lập khi ứng dụng chạy lifespan, sau khi kết nối MongoDB.
 - Lịch làm việc nhập theo giờ Việt Nam. API lưu và trả UTC có offset. Phiếu trình ký hiện hỗ trợ một cấp duyệt.
 - Trang [demo](/demo) dùng dữ liệu và chatbot mô phỏng, mở được không cần đăng nhập bằng liên kết **Xem bản demo trên máy tính và điện thoại** ở trang đăng nhập. Trên điện thoại và máy tính bảng, dùng nút **☰** để mở menu; trợ lý AI mở thành khung riêng, còn bảng dữ liệu hỗ trợ cuộn ngang. Giao diện làm việc chính mở tại `/dashboard` sau khi đăng nhập.
@@ -128,5 +128,5 @@ NexusOffice dùng OCR cho các trang PDF thiếu lớp chữ, tối đa 20 trang
 - `tests/`: kiểm thử API và trợ lý AI.
   ## DEMO
   - Link demo: https://doan2s.onrender.com
-  - pass: admin/ Admin@1234567
+  - Tài khoản trình diễn: liên hệ người quản trị để được cấp thông tin đăng nhập. Không công bố mật khẩu trong kho mã nguồn.
   

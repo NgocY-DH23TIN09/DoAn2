@@ -12,6 +12,8 @@ os.environ.update(
     ADMIN_INITIAL_PASSWORD="",
     SECRET_KEY="nexusoffice-test-key-only-" + uuid4().hex,
     GEMINI_API_KEY="",
+    GOOGLE_REDIRECT_URI="http://127.0.0.1:8000/api/auth/google/callback",
+    MICROSOFT_REDIRECT_URI="http://127.0.0.1:8000/api/auth/microsoft/callback",
 )
 
 

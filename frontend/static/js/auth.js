@@ -1,3 +1,40 @@
+window.submitLogin = submitLogin;
+
+async function submitLogin(event) {
+    event.preventDefault();
+
+    const message = document.getElementById("loginMessage");
+    const button = document.getElementById("loginButton");
+    button.disabled = true;
+    button.textContent = "ĐANG ĐĂNG NHẬP...";
+    message.textContent = "";
+
+    try {
+        const response = await fetch("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                username: document.getElementById("username").value.trim(),
+                password: document.getElementById("password").value
+            })
+        });
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(getErrorMessage(data, "Đăng nhập thất bại"));
+        }
+
+        localStorage.setItem("access_token", data.access_token);
+        window.location.assign("/dashboard");
+    } catch (error) {
+        message.style.color = "red";
+        message.textContent = error.message || "Không thể kết nối máy chủ.";
+    } finally {
+        button.disabled = false;
+        button.textContent = "ĐĂNG NHẬP";
+    }
+}
+
 const accountTabs = [
     { button: document.getElementById("loginTab"), panel: document.getElementById("loginPanel") },
     { button: document.getElementById("registerTab"), panel: document.getElementById("registerPanel") }
@@ -44,44 +81,6 @@ positionSelect.addEventListener("change", () => {
     otherPositionInput.required = showOtherPosition;
     if (!showOtherPosition) {
         otherPositionInput.value = "";
-    }
-});
-
-const loginForm = document.getElementById("loginForm");
-loginForm.addEventListener("submit", async event => {
-    event.preventDefault();
-
-    const message = document.getElementById("loginMessage");
-    const button = document.getElementById("loginButton");
-    button.disabled = true;
-    button.textContent = "ĐANG ĐĂNG NHẬP...";
-    message.textContent = "";
-
-    try {
-        const response = await fetch("/api/auth/login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                username: document.getElementById("username").value.trim(),
-                password: document.getElementById("password").value
-            })
-        });
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(getErrorMessage(data, "Đăng nhập thất bại"));
-        }
-
-        localStorage.setItem("access_token", data.access_token);
-        message.style.color = "green";
-        message.textContent = "Đăng nhập thành công!";
-        window.location.href = "/dashboard";
-    } catch (error) {
-        message.style.color = "red";
-        message.textContent = error.message || "Không thể kết nối máy chủ.";
-    } finally {
-        button.disabled = false;
-        button.textContent = "ĐĂNG NHẬP";
     }
 });
 

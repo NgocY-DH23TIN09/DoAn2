@@ -60,8 +60,8 @@ def test_public_pages_load():
         assert response.status_code == 200
         assert "text/html" in response.headers.get("content-type", "")
     login_page = client.get("/login")
-    assert 'id="loginForm" method="post" action="/api/auth/login"' in login_page.text
-    assert '/static/js/auth.js?v=3' in login_page.text
+    assert 'id="loginForm" method="post" action="/api/auth/login" onsubmit="return submitLogin(event)"' in login_page.text
+    assert '/static/js/auth.js?v=4' in login_page.text
 
 
 def test_dashboard_shows_document_and_meeting_features():

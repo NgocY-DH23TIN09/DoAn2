@@ -57,7 +57,7 @@
                     </div>
 
                     <div id="passwordPanel" class="method-panel" role="tabpanel" aria-labelledby="passwordTab">
-                        <form id="loginForm">
+                        <form id="loginForm" method="post" action="/api/auth/login">
                             <div class="form-group">
                                 <label for="username">Số điện thoại hoặc Email</label>
                                 <input type="text" id="username" name="username"
@@ -160,6 +160,6 @@
             btn.textContent = isPassword ? '🙈' : '👁';
         }
     </script>
-    <script src="/static/js/auth.js"></script>
+    <script src="/static/js/auth.js?v=3"></script>
 </body>
 </html>

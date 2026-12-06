@@ -54,10 +54,14 @@ def test_register_new_user():
 
 
 def test_public_pages_load():
+    assert client.head("/").status_code == 200
     for path in ["/", "/login", "/dashboard", "/tasks", "/documents", "/meetings"]:
         response = client.get(path)
         assert response.status_code == 200
         assert "text/html" in response.headers.get("content-type", "")
+    login_page = client.get("/login")
+    assert 'id="loginForm" method="post" action="/api/auth/login"' in login_page.text
+    assert '/static/js/auth.js?v=3' in login_page.text
 
 
 def test_dashboard_shows_document_and_meeting_features():

@@ -324,6 +324,21 @@ def test_password_reset_and_session_revocation(client):
     ).is_success
 
 
+def test_report_exports_return_downloadable_files(client):
+    _, headers = account("manager")
+    csv_response = client.get("/api/v1/reports/export/csv", headers=headers)
+    assert csv_response.status_code == 200
+    assert "text/csv" in csv_response.headers["content-type"]
+    assert "bao-cao-nexusoffice.csv" in csv_response.headers["content-disposition"]
+    assert "Nhân viên" in csv_response.text
+
+    xlsx_response = client.get("/api/v1/reports/export/xlsx", headers=headers)
+    assert xlsx_response.status_code == 200
+    assert "spreadsheetml.sheet" in xlsx_response.headers["content-type"]
+    assert "bao-cao-nexusoffice.xlsx" in xlsx_response.headers["content-disposition"]
+    assert xlsx_response.content[:2] == b"PK"
+
+
 def test_two_step_approval_and_meeting_action_create_task(client):
     first_user, first_headers = account("manager")
     second_user, second_headers = account("manager")

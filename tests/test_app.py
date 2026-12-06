@@ -62,6 +62,11 @@ def test_public_pages_load():
     login_page = client.get("/login")
     assert 'id="loginForm" method="post" action="/api/auth/login" onsubmit="return submitLogin(event)"' in login_page.text
     assert '/static/js/auth.js?v=4' in login_page.text
+    dashboard_page = client.get("/dashboard")
+    assert '/static/js/dashboard.js?v=3' in dashboard_page.text
+    assert "onclick=\"exportReportsCsv()\"" in dashboard_page.text
+    assert "onclick=\"exportReportsXlsx()\"" in dashboard_page.text
+    assert "onclick=\"loadSessions()\"" in dashboard_page.text
 
 
 def test_dashboard_shows_document_and_meeting_features():

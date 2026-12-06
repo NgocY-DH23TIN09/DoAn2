@@ -553,20 +553,20 @@ async function exportReportsCsv() {
     } catch (error) {
         alert(error.message);
     }
+}
 
-    async function exportReportsXlsx() {
-        try {
-            const response = await fetch("/api/v1/reports/export/xlsx", { headers: getAuthHeaders() });
-            if (!response.ok) throw new Error("Không thể xuất báo cáo Excel.");
-            const url = URL.createObjectURL(await response.blob());
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = "bao-cao-nexusoffice.xlsx";
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } catch (error) {
-            alert(error.message);
-        }
+async function exportReportsXlsx() {
+    try {
+        const response = await fetch("/api/v1/reports/export/xlsx", { headers: getAuthHeaders() });
+        if (!response.ok) throw new Error("Không thể xuất báo cáo Excel.");
+        const url = URL.createObjectURL(await response.blob());
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "bao-cao-nexusoffice.xlsx";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+        alert(error.message);
     }
 }
 

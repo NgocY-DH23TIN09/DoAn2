@@ -1,13 +1,23 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import jwt
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from hashlib import sha256
+from secrets import token_urlsafe
+import os
+import smtplib
+from email.message import EmailMessage
 from pymongo.errors import DuplicateKeyError
+from pydantic import BaseModel, Field
 
-from backend.database import users_collection
+from backend.database import (
+    auth_sessions_collection,
+    password_reset_tokens_collection,
+    users_collection,
+)
 from backend.permissions import modules_for
 from backend.schemas.auth import LoginRequest, ProfileResponse, RegisterRequest, TokenResponse, UserResponse
 from backend.security import (
@@ -20,6 +30,24 @@ from backend.security import (
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ResetPasswordRequest(BaseModel):
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ForgotPasswordRequest(BaseModel):
+    identifier: str = Field(min_length=1, max_length=150)
+
+
+class ResetPasswordByTokenRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=256)
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 def _user_response(user: dict) -> dict:
@@ -77,7 +105,18 @@ def login(data: LoginRequest):
     if not user.get("is_active", True):
         raise HTTPException(status_code=403, detail="Tài khoản đã bị khóa.")
 
-    token = create_access_token({"sub": str(user["_id"]), "role": user.get("role", "employee")})
+    token_payload = {"sub": str(user["_id"]), "role": user.get("role", "employee")}
+    token = create_access_token(token_payload)
+    import jwt as jwt_module
+    claims = jwt_module.decode(token, get_secret_key(), algorithms=[get_algorithm()])
+    now = datetime.now(timezone.utc)
+    auth_sessions_collection.insert_one({
+        "jti": claims["jti"],
+        "user_id": str(user["_id"]),
+        "created_at": now,
+        "expires_at": datetime.fromtimestamp(claims["exp"], timezone.utc),
+        "revoked": False,
+    })
     return {"access_token": token, "token_type": "bearer"}
 
 
@@ -94,10 +133,14 @@ def get_current_user(
             algorithms=[get_algorithm()],
         )
         user_id = payload.get("sub")
+        jti = payload.get("jti")
         if not isinstance(user_id, str) or not ObjectId.is_valid(user_id):
             raise HTTPException(status_code=401, detail="Token không hợp lệ")
     except jwt.InvalidTokenError as exc:
         raise HTTPException(status_code=401, detail="Token không hợp lệ hoặc đã hết hạn") from exc
+
+    if jti and auth_sessions_collection.find_one({"jti": jti, "revoked": True}):
+        raise HTTPException(status_code=401, detail="Phiên đăng nhập đã bị thu hồi")
 
     user = users_collection.find_one({"_id": ObjectId(user_id)})
     if user is None:
@@ -128,6 +171,144 @@ def require_module(module: str):
         return current_user
 
     return permission_checker
+
+
+@router.post("/change-password")
+def change_password(payload: ChangePasswordRequest, current_user: dict = Depends(get_current_user)):
+    user = users_collection.find_one({"_id": ObjectId(current_user["id"])})
+    if not user or not verify_password(payload.current_password, user["password_hash"]):
+        raise HTTPException(status_code=400, detail="Mật khẩu hiện tại không đúng.")
+    users_collection.update_one(
+        {"_id": ObjectId(current_user["id"])},
+        {"$set": {"password_hash": hash_password(payload.new_password)}},
+    )
+    auth_sessions_collection.update_many(
+        {"user_id": current_user["id"]},
+        {"$set": {"revoked": True}},
+    )
+    return {"message": "Đã đổi mật khẩu thành công."}
+
+
+@router.post("/logout")
+def logout(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)):
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="Vui lòng đăng nhập")
+    try:
+        payload = jwt.decode(credentials.credentials, get_secret_key(), algorithms=[get_algorithm()])
+    except jwt.InvalidTokenError as exc:
+        raise HTTPException(status_code=401, detail="Phiên đăng nhập không hợp lệ") from exc
+    if jti := payload.get("jti"):
+        auth_sessions_collection.update_one({"jti": jti}, {"$set": {"revoked": True}})
+    return {"message": "Đã đăng xuất."}
+
+
+@router.get("/sessions")
+def list_sessions(current_user: dict = Depends(get_current_user)):
+    items = auth_sessions_collection.find(
+        {"user_id": current_user["id"], "revoked": {"$ne": True}},
+    ).sort("created_at", -1).limit(20)
+    return [
+        {
+            "id": str(item["_id"]),
+            "created_at": item["created_at"].isoformat(),
+            "expires_at": item["expires_at"].isoformat(),
+        }
+        for item in items
+    ]
+
+
+@router.delete("/sessions")
+def revoke_sessions(current_user: dict = Depends(get_current_user)):
+    auth_sessions_collection.update_many(
+        {"user_id": current_user["id"]},
+        {"$set": {"revoked": True}},
+    )
+    return {"message": "Đã thu hồi tất cả phiên đăng nhập."}
+
+
+@router.post("/forgot-password")
+def forgot_password(payload: ForgotPasswordRequest):
+    identifier = payload.identifier.strip()
+    if "@" in identifier:
+        identifier = identifier.lower()
+        user = users_collection.find_one({"email": identifier})
+    else:
+        normalized = "".join(char for char in identifier if char.isdigit() or char == "+")
+        user = users_collection.find_one({"phone": normalized})
+
+    if user:
+        raw_token = token_urlsafe(32)
+        token_hash = sha256(raw_token.encode()).hexdigest()
+        expires_at = datetime.now(timezone.utc).replace(microsecond=0)
+        expires_at = expires_at + timedelta(minutes=30)
+        password_reset_tokens_collection.insert_one({
+            "token_hash": token_hash,
+            "user_id": str(user["_id"]),
+            "expires_at": expires_at,
+            "used": False,
+        })
+        smtp_host = os.getenv("SMTP_HOST", "").strip()
+        if smtp_host:
+            try:
+                message = EmailMessage()
+                message["Subject"] = "Đặt lại mật khẩu NexusOffice"
+                message["From"] = os.getenv("SMTP_FROM", "").strip() or os.getenv("SMTP_USERNAME", "").strip()
+                message["To"] = user["email"]
+                app_url = os.getenv("APP_URL", "http://127.0.0.1:8000").rstrip("/")
+                message.set_content(
+                    f"Mã đặt lại mật khẩu của bạn: {raw_token}\n"
+                    f"Hoặc truy cập: {app_url}/login\nMã hết hạn sau 30 phút."
+                )
+                with smtplib.SMTP(
+                    smtp_host,
+                    int(os.getenv("SMTP_PORT", "587")),
+                    timeout=10,
+                ) as smtp:
+                    smtp.ehlo()
+                    if os.getenv("SMTP_TLS", "true").lower() == "true":
+                        smtp.starttls()
+                    smtp_username = os.getenv("SMTP_USERNAME", "").strip()
+                    smtp_password = os.getenv("SMTP_PASSWORD", "")
+                    if smtp_username:
+                        smtp.login(smtp_username, smtp_password)
+                    smtp.send_message(message)
+            except Exception:
+                password_reset_tokens_collection.update_one(
+                    {"token_hash": token_hash},
+                    {"$set": {"used": True}},
+                )
+
+    result = {"message": "Nếu tài khoản tồn tại, hướng dẫn đặt lại mật khẩu đã được gửi."}
+    if user and os.getenv("APP_ENV", "development").strip().lower() != "production" and not os.getenv("SMTP_HOST", "").strip():
+        result["reset_token"] = raw_token
+    return result
+
+
+@router.post("/reset-password")
+def reset_password(payload: ResetPasswordByTokenRequest):
+    token_hash = sha256(payload.token.encode()).hexdigest()
+    reset = password_reset_tokens_collection.find_one({
+        "token_hash": token_hash,
+        "used": False,
+        "expires_at": {"$gt": datetime.now(timezone.utc)},
+    })
+    if not reset:
+        raise HTTPException(status_code=400, detail="Mã đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.")
+    if not ObjectId.is_valid(reset["user_id"]):
+        raise HTTPException(status_code=400, detail="Mã đặt lại mật khẩu không hợp lệ.")
+    users_collection.update_one(
+        {"_id": ObjectId(reset["user_id"])},
+        {"$set": {"password_hash": hash_password(payload.new_password)}},
+    )
+    password_reset_tokens_collection.update_one(
+        {"_id": reset["_id"]},
+        {"$set": {"used": True}},
+    )
+    auth_sessions_collection.update_many(
+        {"user_id": reset["user_id"]},
+        {"$set": {"revoked": True}},
+    )
+    return {"message": "Đặt lại mật khẩu thành công."}
 
 
 @router.get("/me", response_model=ProfileResponse)

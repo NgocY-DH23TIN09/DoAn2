@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, Response
 from lxml.etree import XMLSyntaxError
 from pymongo import DESCENDING, ReturnDocument
 from pymongo.errors import DuplicateKeyError, PyMongoError
+from pydantic import BaseModel, Field
 
 from ai_assistant.document_analysis import analyze_document
 from ai_assistant.extractor import extract_text_from_file
@@ -25,6 +26,7 @@ from backend.google_workspace import GoogleWorkspaceError
 from backend.permissions import system_config
 from backend.routers.auth import get_current_user, require_module, require_roles
 from backend.schemas.document import DocumentResponse
+from backend.audit import record_audit
 
 router = APIRouter(
     tags=["Documents"],
@@ -35,6 +37,13 @@ UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads"
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".csv", ".jpg", ".jpeg", ".png"}
 UPLOAD_TIMEZONE = timezone(timedelta(hours=7))
 logger = logging.getLogger(__name__)
+
+
+class DocumentUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    doc_number: str | None = Field(default=None, min_length=1, max_length=50)
+    doc_type: str | None = Field(default=None, max_length=20)
+    content: str | None = None
 
 
 async def _read_upload(file: UploadFile) -> tuple[str, bytes]:
@@ -183,9 +192,26 @@ def _create_document(
 
 @router.get("/api/documents/", response_model=list[DocumentResponse])
 @router.get("/api/v1/documents", response_model=list[DocumentResponse])
-def get_documents(response: Response, status: str | None = None, drive_only: bool = False):
+def get_documents(
+    response: Response,
+    status: str | None = None,
+    drive_only: bool = False,
+    search: str | None = None,
+    page: int = 1,
+    limit: int = 100,
+):
     query = {"status": status} if status else {}
-    documents = list(documents_collection.find(query).sort("created_at", DESCENDING))
+    if search:
+        import re
+        pattern = re.escape(search.strip())
+        query["$or"] = [
+            {"title": {"$regex": pattern, "$options": "i"}},
+            {"doc_number": {"$regex": pattern, "$options": "i"}},
+            {"content": {"$regex": pattern, "$options": "i"}},
+        ]
+    page = max(page, 1)
+    limit = min(max(limit, 1), 100)
+    documents = list(documents_collection.find(query).sort("created_at", DESCENDING).skip((page - 1) * limit).limit(limit))
     attachments = {str(document["_id"]): document["drive_file"] for document in documents if document.get("drive_file")}
     drive_names, missing_drive_documents = document_storage.current_attachment_names(attachments)
     missing_documents = [
@@ -210,6 +236,38 @@ def get_documents(response: Response, status: str | None = None, drive_only: boo
     ]
 
 
+@router.patch("/api/v1/documents/{doc_id}", response_model=DocumentResponse)
+def update_document(doc_id: str, payload: DocumentUpdate, current_user: dict = Depends(get_current_user)):
+    if not ObjectId.is_valid(doc_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
+    document = documents_collection.find_one({"_id": ObjectId(doc_id)})
+    if not document:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
+    if current_user.get("role") not in {"admin", "manager"} and document["creator_id"] != current_user["id"]:
+        raise HTTPException(status_code=403, detail="Bạn không có quyền sửa tài liệu này.")
+
+    updates = payload.model_dump(exclude_none=True)
+    for key in ("title", "doc_number", "doc_type", "content"):
+        if key in updates and isinstance(updates[key], str):
+            updates[key] = updates[key].strip()
+    if "title" in updates and not updates["title"]:
+        raise HTTPException(status_code=422, detail="Tiêu đề tài liệu không được để trống.")
+    if "doc_number" in updates and not updates["doc_number"]:
+        raise HTTPException(status_code=422, detail="Số hiệu tài liệu không được để trống.")
+    if not updates:
+        raise HTTPException(status_code=400, detail="Không có dữ liệu cập nhật.")
+    try:
+        updated = documents_collection.find_one_and_update(
+            {"_id": ObjectId(doc_id)},
+            {"$set": updates},
+            return_document=ReturnDocument.AFTER,
+        )
+    except DuplicateKeyError as exc:
+        raise HTTPException(status_code=409, detail="Số hiệu tài liệu đã tồn tại.") from exc
+    record_audit(current_user, "update", "document", doc_id, changes=updates)
+    return _document_response(updated)
+
+
 @router.delete("/api/v1/documents/{doc_id}")
 def delete_document_and_drive_file(doc_id: str, current_user: dict = Depends(require_roles("admin"))):
     if not current_user.get("is_active", True):
@@ -221,7 +279,17 @@ def delete_document_and_drive_file(doc_id: str, current_user: dict = Depends(req
         raise HTTPException(status_code=404, detail="Tài liệu không còn trong ứng dụng.")
     attachment = document.get("drive_file")
     if not attachment:
-        raise HTTPException(status_code=409, detail="Tài liệu này không có tệp trên Google Drive.")
+        result = documents_collection.delete_one({"_id": document["_id"]})
+        local_path = document.get("file_path")
+        if local_path:
+            try:
+                resolved = (UPLOAD_DIR.parent / local_path).resolve()
+                if UPLOAD_DIR in resolved.parents and resolved.is_file():
+                    resolved.unlink()
+            except OSError:
+                logger.warning("Không thể xóa tệp tài liệu cục bộ %s", local_path)
+        record_audit(current_user, "delete", "document", doc_id, detail=document["title"])
+        return {"deleted_document": result.deleted_count == 1, "drive_file_status": "local_only"}
 
     try:
         drive_status = document_storage.trash_library_attachment(attachment)
@@ -232,6 +300,7 @@ def delete_document_and_drive_file(doc_id: str, current_user: dict = Depends(req
         "_id": document["_id"],
         "drive_file.id": attachment["id"],
     })
+    record_audit(current_user, "delete", "document", doc_id, detail=document["title"])
     return {
         "deleted_document": result.deleted_count == 1,
         "drive_file_status": drive_status,
@@ -424,4 +493,5 @@ def review_document(
         if documents_collection.find_one({"_id": ObjectId(doc_id)}, {"_id": 1}):
             raise HTTPException(status_code=409, detail="Văn bản đã được xử lý.")
         raise HTTPException(status_code=404, detail="Không tìm thấy văn bản.")
+    record_audit(current_user, action, "document", doc_id, detail=document["title"])
     return _document_response(document)

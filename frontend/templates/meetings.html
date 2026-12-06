@@ -411,6 +411,36 @@
 
         let selectedMinutes;
 
+        async function convertActionItem(actionItemIndex) {
+            if (!selectedMinutes?.id) return;
+            try {
+                const assigneesResponse = await fetch("/api/tasks/assignees", { headers: authHeaders() });
+                const assignees = await assigneesResponse.json();
+                if (!assigneesResponse.ok) throw new Error(assignees.detail || "Không tải được danh sách nhân viên.");
+                const assigneeOptions = assignees.map((user, index) => `${index + 1}. ${user.full_name}`).join("\n");
+                const choice = prompt(`Chọn người thực hiện:\n${assigneeOptions}`);
+                if (!choice) return;
+                const assignee = assignees[Number(choice) - 1];
+                if (!assignee) throw new Error("Số thứ tự người thực hiện không hợp lệ.");
+                const deadlineValue = prompt("Hạn hoàn thành (để trống nếu không có, ví dụ 2026-12-25T17:00)");
+                const deadline = deadlineValue?.trim() ? new Date(deadlineValue.trim()).toISOString() : null;
+                const response = await fetch(`/api/v1/meetings/${encodeURIComponent(selectedMinutes.id)}/action-items/tasks`, {
+                    method: "POST",
+                    headers: authHeaders({ "Content-Type": "application/json" }),
+                    body: JSON.stringify({
+                        action_item_index: actionItemIndex,
+                        assignee_id: assignee.id,
+                        deadline,
+                    }),
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.detail || "Không thể tạo công việc.");
+                alert(`Đã tạo công việc: ${data.title}`);
+            } catch (error) {
+                alert(error.message);
+            }
+        }
+
         function renderMeetingResult(data) {
             selectedMinutes = data;
             document.getElementById("minutesDownloadStatus").textContent = "";
@@ -422,10 +452,11 @@
             document.getElementById("resSummary").textContent = data.ai_summary;
 
             const ul = document.getElementById("resActions");
-            ul.innerHTML = (data.action_items || []).map(item =>
+            ul.innerHTML = (data.action_items || []).map((item, index) =>
                 `<li class="flex items-start gap-2 bg-emerald-50 border border-emerald-100 px-3 py-2.5 rounded-xl">
                     <span class="text-emerald-600 font-bold mt-0.5">&#10003;</span>
-                    <span>${escapeHtml(item)}</span>
+                    <span class="flex-1">${escapeHtml(item)}</span>
+                    <button type="button" class="text-xs font-semibold text-emerald-700 underline" onclick="convertActionItem(${index})">Tạo công việc</button>
                 </li>`
             ).join("");
         }
@@ -485,11 +516,43 @@
                             <span class="text-[11px] text-slate-400">${escapeHtml(meeting.meeting_date)}</span>
                         </div>
                         <span class="block text-[11px] text-emerald-700 truncate mt-0.5">${escapeHtml(meeting.standard_filename)}</span>
+                        <div class="mt-2 flex gap-3 text-xs">
+                            <button type="button" class="text-indigo-700" data-edit-meeting="${index}">Sửa</button>
+                            <button type="button" class="text-rose-700" data-delete-meeting="${index}">Xóa</button>
+                        </div>
                     </button>
                 `).join("");
                 container.querySelectorAll("[data-meeting-index]").forEach(button => {
                     button.addEventListener("click", () => {
                         renderMeetingResult(items[Number(button.dataset.meetingIndex)]);
+                    });
+                });
+                container.querySelectorAll("[data-edit-meeting]").forEach(button => {
+                    button.addEventListener("click", async event => {
+                        event.stopPropagation();
+                        const meeting = items[Number(button.dataset.editMeeting)];
+                        const title = prompt("Tên biên bản", meeting.title);
+                        if (title === null) return;
+                        const response = await fetch(`/api/v1/meetings/${encodeURIComponent(meeting.id)}`, {
+                            method: "PATCH",
+                            headers: authHeaders({ "Content-Type": "application/json" }),
+                            body: JSON.stringify({ title: title.trim() }),
+                        });
+                        if (response.ok) await loadMeetingHistory();
+                        else alert((await response.json()).detail || "Không thể sửa biên bản.");
+                    });
+                });
+                container.querySelectorAll("[data-delete-meeting]").forEach(button => {
+                    button.addEventListener("click", async event => {
+                        event.stopPropagation();
+                        if (!confirm("Xóa biên bản này?")) return;
+                        const meeting = items[Number(button.dataset.deleteMeeting)];
+                        const response = await fetch(`/api/v1/meetings/${encodeURIComponent(meeting.id)}`, {
+                            method: "DELETE",
+                            headers: authHeaders(),
+                        });
+                        if (response.ok) await loadMeetingHistory();
+                        else alert((await response.json()).detail || "Không thể xóa biên bản.");
                     });
                 });
             } catch (error) {

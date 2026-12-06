@@ -16,6 +16,14 @@ class TaskStatusUpdate(BaseModel):
     status: Literal["todo", "in_progress", "done"]
 
 
+class TaskUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    description: Optional[str] = Field(default=None, max_length=5000)
+    priority: Optional[Literal["low", "medium", "high"]] = None
+    deadline: Optional[datetime] = None
+    assignee_id: Optional[str] = None
+
+
 class TaskResponse(BaseModel):
     id: str
     title: str

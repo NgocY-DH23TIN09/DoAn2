@@ -33,6 +33,9 @@ departments_collection: Collection = db["departments"]
 settings_collection: Collection = db["system_settings"]
 google_workspace_collection: Collection = db["google_workspace_connections"]
 oauth_login_states: Collection = db["oauth_login_states"]
+audit_logs_collection: Collection = db["audit_logs"]
+auth_sessions_collection: Collection = db["auth_sessions"]
+password_reset_tokens_collection: Collection = db["password_reset_tokens"]
 
 
 def get_db() -> Database:
@@ -56,6 +59,10 @@ def ensure_database_schema() -> None:
     approvals_collection.create_index("code", unique=True, partialFilterExpression={"code": {"$type": "string"}})
     google_workspace_collection.create_index("pending.state_hash", unique=True, sparse=True)
     oauth_login_states.create_index("expires_at", expireAfterSeconds=0)
+    audit_logs_collection.create_index([("created_at", -1), ("entity_type", 1)])
+    auth_sessions_collection.create_index("expires_at", expireAfterSeconds=0)
+    auth_sessions_collection.create_index([("user_id", 1), ("created_at", -1)])
+    password_reset_tokens_collection.create_index("expires_at", expireAfterSeconds=0)
     users_collection.create_index(
         [("oauth_provider", 1), ("oauth_subject", 1)],
         unique=True,

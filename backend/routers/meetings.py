@@ -13,11 +13,14 @@ from docx import Document
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from pymongo import ReturnDocument
 
 from ai_assistant.summarizer import SummarizationError, summarize_text
 from backend import google_workspace
 from backend.mongo_db import MongoMeetingError, get_meetings_collection
 from backend.routers.auth import get_current_user, require_module
+from backend.database import tasks_collection, users_collection
+from backend.audit import record_audit
 
 router = APIRouter(
     prefix="/api/v1/meetings",
@@ -51,6 +54,19 @@ class GoogleMeetCreateRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     start_at: datetime
     duration_minutes: int = Field(default=60, ge=15, le=480)
+
+
+class MeetingUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    participants: list[str] | None = Field(default=None, max_length=100)
+    meeting_date: date | None = None
+    raw_notes: str | None = Field(default=None, min_length=1, max_length=50000)
+
+
+class MeetingActionTaskRequest(BaseModel):
+    action_item_index: int = Field(ge=0)
+    assignee_id: str
+    deadline: datetime | None = None
 
 
 def _google_token_file(user_id: str) -> Path:
@@ -206,6 +222,7 @@ def _workspace_email(user_id: str) -> str | None:
 @router.post("/generate-minutes")
 def create_and_summarize_meeting(
     req: MeetingCreateRequest,
+    current_user: dict = Depends(get_current_user),
 ):
     if not req.title.strip() or not req.raw_notes.strip():
         raise HTTPException(status_code=422, detail="Vui lòng nhập chủ đề và nội dung cuộc họp.")
@@ -264,18 +281,122 @@ def create_and_summarize_meeting(
             "MongoDB chưa được cấu hình; biên bản chỉ được lưu tạm trong tiến trình hiện tại."
         )
 
+    record_audit(current_user, "create", "meeting", meeting_record["id"], detail=meeting_record["title"])
     meeting_record["created_at"] = meeting_record["created_at"].isoformat()
     return meeting_record
+
+
+@router.patch("/{meeting_id}")
+def update_meeting(meeting_id: str, req: MeetingUpdateRequest, current_user: dict = Depends(get_current_user)):
+    updates = req.model_dump(exclude_none=True)
+    if "title" in updates:
+        updates["title"] = updates["title"].strip()
+    if "raw_notes" in updates:
+        updates["raw_notes"] = updates["raw_notes"].strip()
+    if "meeting_date" in updates:
+        updates["meeting_date"] = updates["meeting_date"].isoformat()
+    if "participants" in updates:
+        updates["participants"] = [item.strip() for item in updates["participants"] if item.strip()]
+    if not updates:
+        raise HTTPException(status_code=400, detail="Không có dữ liệu cập nhật.")
+    collection = _get_meetings_col()
+    if collection is not None and ObjectId.is_valid(meeting_id):
+        updated = collection.find_one_and_update(
+            {"_id": ObjectId(meeting_id)},
+            {"$set": updates},
+            return_document=ReturnDocument.AFTER,
+        )
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy biên bản.")
+        updated["id"] = str(updated.pop("_id"))
+        if isinstance(updated.get("created_at"), datetime):
+            updated["created_at"] = updated["created_at"].isoformat()
+    else:
+        updated = next((item for item in LOCAL_MEETINGS if item["id"] == meeting_id), None)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy biên bản.")
+        updated.update(updates)
+    record_audit(current_user, "update", "meeting", meeting_id, changes=updates)
+    return updated
+
+
+@router.delete("/{meeting_id}")
+def delete_meeting(meeting_id: str, current_user: dict = Depends(get_current_user)):
+    collection = _get_meetings_col()
+    if collection is not None and ObjectId.is_valid(meeting_id):
+        deleted = collection.find_one_and_delete({"_id": ObjectId(meeting_id)})
+        if deleted is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy biên bản.")
+    else:
+        deleted = next((item for item in LOCAL_MEETINGS if item["id"] == meeting_id), None)
+        if deleted is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy biên bản.")
+        LOCAL_MEETINGS.remove(deleted)
+    record_audit(current_user, "delete", "meeting", meeting_id, detail=deleted.get("title"))
+    return {"message": "Đã xóa biên bản họp."}
+
+
+@router.post("/{meeting_id}/action-items/tasks")
+def create_task_from_action_item(
+    meeting_id: str,
+    req: MeetingActionTaskRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    collection = _get_meetings_col()
+    meeting = collection.find_one({"_id": ObjectId(meeting_id)}) if collection is not None and ObjectId.is_valid(meeting_id) else None
+    if meeting is None:
+        meeting = next((item for item in LOCAL_MEETINGS if item["id"] == meeting_id), None)
+    if meeting is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy biên bản.")
+    action_items = meeting.get("action_items") or []
+    if req.action_item_index >= len(action_items):
+        raise HTTPException(status_code=422, detail="Không tìm thấy đầu việc trong biên bản.")
+    if not ObjectId.is_valid(req.assignee_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên được giao việc.")
+    assignee = users_collection.find_one({"_id": ObjectId(req.assignee_id)})
+    if assignee is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên được giao việc.")
+
+    action_item = action_items[req.action_item_index]
+    task = {
+        "title": action_item[:200],
+        "description": f"Tạo từ đầu việc của biên bản: {meeting.get('title', '')}",
+        "priority": "medium",
+        "deadline": req.deadline,
+        "creator_id": current_user["id"],
+        "assignee_id": req.assignee_id,
+        "status": "todo",
+        "meeting_id": meeting_id,
+        "action_item_index": req.action_item_index,
+        "created_at": datetime.now(timezone.utc),
+    }
+    result = tasks_collection.insert_one(task)
+    record_audit(current_user, "create", "task", str(result.inserted_id), detail=action_item)
+    return {"id": str(result.inserted_id), "title": task["title"], "assignee_id": req.assignee_id}
 
 
 @router.get("/")
 def list_meetings(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    page: int = 1,
+    search: str | None = None,
 ):
+    page = max(page, 1)
     collection = _get_meetings_col()
     if collection is not None:
         try:
-            cursor = collection.find().sort("created_at", -1).limit(limit)
+            query = {}
+            if search:
+                import re
+                pattern = re.escape(search.strip())
+                query = {
+                    "$or": [
+                        {"title": {"$regex": pattern, "$options": "i"}},
+                        {"raw_notes": {"$regex": pattern, "$options": "i"}},
+                        {"participants": {"$regex": pattern, "$options": "i"}},
+                    ]
+                }
+            cursor = collection.find(query).sort("created_at", -1).skip((page - 1) * limit).limit(limit)
             items = []
             for doc in cursor:
                 doc["id"] = str(doc.pop("_id"))

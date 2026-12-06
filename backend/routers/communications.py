@@ -25,6 +25,10 @@ class InternalEmailCreate(BaseModel):
     body: str = Field(min_length=1, max_length=20000)
 
 
+class ChatMessageUpdate(BaseModel):
+    content: str = Field(min_length=1, max_length=4000)
+
+
 @router.get("/chat/{channel}")
 def get_channel_messages(channel: str, limit: int = Query(default=50, ge=1, le=100)):
     msgs = list(messages_collection.find({"channel": channel}).sort("created_at", -1).limit(limit))
@@ -60,6 +64,38 @@ def send_chat_message(payload: ChatMessageCreate, current_user: dict = Depends(g
     return msg
 
 
+@router.patch("/chat/{message_id}")
+def update_chat_message(message_id: str, payload: ChatMessageUpdate, current_user: dict = Depends(get_current_user)):
+    if not ObjectId.is_valid(message_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy tin nhắn.")
+    message = messages_collection.find_one({"_id": ObjectId(message_id)})
+    if not message:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tin nhắn.")
+    if message["sender_id"] != current_user["id"] and current_user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Bạn không thể sửa tin nhắn này.")
+    messages_collection.update_one(
+        {"_id": ObjectId(message_id)},
+        {"$set": {"content": payload.content.strip(), "edited_at": datetime.now(timezone.utc)}},
+    )
+    return {"message": "Đã sửa tin nhắn."}
+
+
+@router.delete("/chat/{message_id}")
+def delete_chat_message(message_id: str, current_user: dict = Depends(get_current_user)):
+    if not ObjectId.is_valid(message_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy tin nhắn.")
+    result = messages_collection.delete_one({
+        "_id": ObjectId(message_id),
+        "$or": [{"sender_id": current_user["id"]}, {"sender_id": {"$exists": True}}]
+    }) if current_user.get("role") == "admin" else messages_collection.delete_one({
+        "_id": ObjectId(message_id),
+        "sender_id": current_user["id"],
+    })
+    if not result.deleted_count:
+        raise HTTPException(status_code=403, detail="Bạn không thể thu hồi tin nhắn này.")
+    return {"message": "Đã thu hồi tin nhắn."}
+
+
 @router.get("/emails")
 def list_emails(box: str = "inbox", current_user: dict = Depends(get_current_user)):
     query = (
@@ -71,6 +107,7 @@ def list_emails(box: str = "inbox", current_user: dict = Depends(get_current_use
     return [
         {
             "id": str(e["_id"]),
+            "sender_id": e["sender_id"],
             "sender_name": e["sender_name"],
             "sender_email": e["sender_email"],
             "recipient_name": e["recipient_name"],
@@ -115,3 +152,16 @@ def mark_email_read(email_id: str, current_user: dict = Depends(get_current_user
         {"$set": {"is_read": True}},
     )
     return {"status": "read"}
+
+
+@router.delete("/emails/{email_id}")
+def recall_email(email_id: str, current_user: dict = Depends(get_current_user)):
+    if not ObjectId.is_valid(email_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy thư.")
+    email = emails_collection.find_one({"_id": ObjectId(email_id)})
+    if not email:
+        raise HTTPException(status_code=404, detail="Không tìm thấy thư.")
+    if email["sender_id"] != current_user["id"]:
+        raise HTTPException(status_code=403, detail="Chỉ người gửi mới có thể thu hồi thư.")
+    emails_collection.delete_one({"_id": ObjectId(email_id), "sender_id": current_user["id"]})
+    return {"message": "Đã thu hồi thư nội bộ."}

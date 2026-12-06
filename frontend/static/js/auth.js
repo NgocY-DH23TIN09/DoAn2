@@ -4,8 +4,7 @@ const accountTabs = [
 ];
 
 const methodTabs = [
-    { button: document.getElementById("passwordTab"), panel: document.getElementById("passwordPanel") },
-    { button: document.getElementById("qrTab"), panel: document.getElementById("qrPanel") }
+    { button: document.getElementById("passwordTab"), panel: document.getElementById("passwordPanel") }
 ];
 
 function activateTab(tabs, selectedTab) {
@@ -83,6 +82,39 @@ loginForm.addEventListener("submit", async event => {
     } finally {
         button.disabled = false;
         button.textContent = "ĐĂNG NHẬP";
+    }
+});
+
+document.getElementById("forgotPasswordButton")?.addEventListener("click", async () => {
+    const identifier = prompt("Nhập email hoặc số điện thoại:");
+    if (!identifier?.trim()) return;
+    const message = document.getElementById("loginMessage");
+    try {
+        const response = await fetch("/api/auth/forgot-password", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ identifier: identifier.trim() }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Không thể xử lý yêu cầu.");
+        message.style.color = "green";
+        message.textContent = data.message;
+        const token = data.reset_token || prompt("Nếu đã nhận mã đặt lại mật khẩu, nhập mã tại đây (để trống nếu chưa nhận):");
+        if (!token?.trim()) return;
+        const newPassword = prompt("Nhập mật khẩu mới tối thiểu 8 ký tự:");
+        if (!newPassword) return;
+        const resetResponse = await fetch("/api/auth/reset-password", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: token.trim(), new_password: newPassword }),
+        });
+        const resetData = await resetResponse.json();
+        if (!resetResponse.ok) throw new Error(resetData.detail || "Không thể đặt lại mật khẩu.");
+        message.style.color = "green";
+        message.textContent = resetData.message;
+    } catch (error) {
+        message.style.color = "red";
+        message.textContent = error.message;
     }
 });
 

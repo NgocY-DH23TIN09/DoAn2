@@ -7,7 +7,8 @@ from pymongo import DESCENDING, ReturnDocument
 
 from backend.database import tasks_collection, users_collection
 from backend.routers.auth import get_current_user, require_module
-from backend.schemas.task import TaskCreate, TaskResponse, TaskStatusUpdate
+from backend.schemas.task import TaskCreate, TaskResponse, TaskStatusUpdate, TaskUpdate
+from backend.audit import record_audit
 
 router = APIRouter(
     prefix="/api/tasks",
@@ -53,15 +54,27 @@ def get_assignees():
 @router.get("/", response_model=List[TaskResponse])
 def get_tasks(
     status: Optional[str] = None,
+    search: Optional[str] = None,
+    page: int = 1,
+    limit: int = 100,
     current_user: dict = Depends(get_current_user),
 ):
+    page = max(page, 1)
+    limit = min(max(limit, 1), 100)
     query = {}
     if current_user.get("role") == "employee":
         query["assignee_id"] = current_user["id"]
     if status:
         query["status"] = status
+    if search:
+        import re
+        pattern = re.escape(search.strip())
+        query["$or"] = [
+            {"title": {"$regex": pattern, "$options": "i"}},
+            {"description": {"$regex": pattern, "$options": "i"}},
+        ]
 
-    tasks = list(tasks_collection.find(query).sort("created_at", DESCENDING))
+    tasks = list(tasks_collection.find(query).sort("created_at", DESCENDING).skip((page - 1) * limit).limit(limit))
     assignee_ids = {
         ObjectId(task["assignee_id"])
         for task in tasks
@@ -103,7 +116,54 @@ def create_task(
     }
     result = tasks_collection.insert_one(task)
     task["_id"] = result.inserted_id
+    record_audit(current_user, "create", "task", str(result.inserted_id), detail=task["title"])
     return _task_response(task, assignee)
+
+
+@router.patch("/{task_id}", response_model=TaskResponse)
+def update_task(task_id: str, payload: TaskUpdate, current_user: dict = Depends(get_current_user)):
+    task_object_id = _object_id(task_id)
+    if task_object_id is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy công việc.")
+    task = tasks_collection.find_one({"_id": task_object_id})
+    if not task:
+        raise HTTPException(status_code=404, detail="Không tìm thấy công việc.")
+    if current_user.get("role") == "employee" and task["assignee_id"] != current_user["id"]:
+        raise HTTPException(status_code=403, detail="Bạn không có quyền sửa công việc này.")
+
+    updates = payload.model_dump(exclude_none=True)
+    if "assignee_id" in updates:
+        assignee_id = _object_id(updates["assignee_id"])
+        if assignee_id is None or users_collection.find_one({"_id": assignee_id}) is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên được giao việc.")
+    if "title" in updates:
+        updates["title"] = updates["title"].strip()
+        if not updates["title"]:
+            raise HTTPException(status_code=422, detail="Tên công việc không được để trống.")
+    updated = tasks_collection.find_one_and_update(
+        {"_id": task_object_id},
+        {"$set": updates},
+        return_document=ReturnDocument.AFTER,
+    )
+    record_audit(current_user, "update", "task", task_id, changes=updates)
+    assignee_id = _object_id(updated["assignee_id"])
+    assignee = users_collection.find_one({"_id": assignee_id}) if assignee_id else None
+    return _task_response(updated, assignee)
+
+
+@router.delete("/{task_id}")
+def delete_task(task_id: str, current_user: dict = Depends(get_current_user)):
+    task_object_id = _object_id(task_id)
+    if task_object_id is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy công việc.")
+    task = tasks_collection.find_one({"_id": task_object_id})
+    if not task:
+        raise HTTPException(status_code=404, detail="Không tìm thấy công việc.")
+    if current_user.get("role") == "employee" and task["assignee_id"] != current_user["id"]:
+        raise HTTPException(status_code=403, detail="Bạn không có quyền xóa công việc này.")
+    tasks_collection.delete_one({"_id": task_object_id})
+    record_audit(current_user, "delete", "task", task_id, detail=task["title"])
+    return {"message": "Đã xóa công việc."}
 
 
 @router.patch("/{task_id}/status", response_model=TaskResponse)
@@ -129,4 +189,5 @@ def update_task_status(
     )
     assignee_id = _object_id(task["assignee_id"])
     assignee = users_collection.find_one({"_id": assignee_id}) if assignee_id else None
+    record_audit(current_user, "update_status", "task", task_id, changes={"status": payload.status})
     return _task_response(task, assignee)

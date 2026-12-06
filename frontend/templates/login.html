@@ -54,8 +54,6 @@
                     <div class="method-tabs" role="tablist" aria-label="Phương thức đăng nhập">
                         <button class="method-tab active" id="passwordTab" type="button" role="tab"
                                 aria-selected="true" aria-controls="passwordPanel">Mật khẩu</button>
-                        <button class="method-tab" id="qrTab" type="button" role="tab"
-                                aria-selected="false" aria-controls="qrPanel">Mã QR</button>
                     </div>
 
                     <div id="passwordPanel" class="method-panel" role="tabpanel" aria-labelledby="passwordTab">
@@ -76,20 +74,10 @@
                             </div>
                             <button class="primary-button" type="submit" id="loginButton">ĐĂNG NHẬP</button>
                             <p class="form-message" id="loginMessage" role="status" aria-live="polite"></p>
+                            <button type="button" class="demo-link" id="forgotPasswordButton">Quên mật khẩu?</button>
                         </form>
                     </div>
 
-                    <div id="qrPanel" class="method-panel qr-panel" role="tabpanel"
-                         aria-labelledby="qrTab" hidden>
-                        <div class="qr-placeholder" aria-hidden="true">
-                            <span></span><span></span><span></span><span></span>
-                            <span></span><span></span><span></span><span></span>
-                            <span></span>
-                        </div>
-                        <h2>Đăng nhập bằng mã QR</h2>
-                        <p>Đăng nhập QR cần được kết nối với ứng dụng Văn phòng số. Hiện phương thức này chưa được bật.</p>
-                        <p class="form-message" id="qrMessage" role="status" aria-live="polite"></p>
-                    </div>
                 </section>
 
                 <!-- REGISTER PANEL -->

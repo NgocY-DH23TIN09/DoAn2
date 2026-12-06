@@ -11,7 +11,17 @@ from docx import Document
 from fastapi.testclient import TestClient
 from requests import Timeout
 
-from backend.database import approvals_collection, oauth_login_states, settings_collection, users_collection
+from backend.database import (
+    approvals_collection,
+    audit_logs_collection,
+    auth_sessions_collection,
+    oauth_login_states,
+    password_reset_tokens_collection,
+    schedules_collection,
+    settings_collection,
+    tasks_collection,
+    users_collection,
+)
 from backend.routers import assistant, meetings, oauth
 from backend.security import create_access_token
 from main import app
@@ -53,7 +63,7 @@ def test_module_permissions_and_role_ceiling(client):
         response = client.put("/api/v1/settings/", headers=admin, json={"ai_auto_summarize": False})
         assert response.is_success
         assert client.get("/api/v1/settings/", headers=admin).json()["permissions"]["manager"] == ["documents"]
-        assert client.put("/api/v1/settings/", headers=admin, json={"require_two_step_approval": True}).status_code == 422
+        assert client.put("/api/v1/settings/", headers=admin, json={"require_two_step_approval": True}).is_success
         doc = client.post("/api/documents/", headers=admin, data={
             "title": "Tài liệu không tự tóm tắt", "doc_number": uuid4().hex,
             "content": "Nội dung này đủ dài để có thể được tự động tóm tắt.",
@@ -225,3 +235,132 @@ def test_meeting_link_lookup_failure_preserves_event_and_word_export(client, mon
     exported = Document(BytesIO(output.content))
     assert exported.paragraphs[0].text == generated["title"]
     assert any("Nguyễn A" in paragraph.text for paragraph in exported.paragraphs)
+
+
+def test_task_schedule_document_update_delete_and_audit(client):
+    manager, headers = account("manager")
+    admin = authorization(users_collection.find_one({"username": "admin"}))
+
+    task = client.post("/api/tasks/", headers=headers, json={
+        "title": "Công việc ban đầu",
+        "description": "Mô tả",
+        "assignee_id": str(manager["_id"]),
+    })
+    assert task.is_success
+    task_id = task.json()["id"]
+    updated = client.patch(f"/api/tasks/{task_id}", headers=headers, json={"title": "Công việc đã sửa"})
+    assert updated.is_success and updated.json()["title"] == "Công việc đã sửa"
+    assert client.delete(f"/api/tasks/{task_id}", headers=headers).is_success
+
+    schedule = client.post("/api/v1/schedules/", headers=headers, json={
+        "title": "Lịch ban đầu",
+        "start_time": "2026-12-20T09:00:00+07:00",
+        "end_time": "2026-12-20T10:00:00+07:00",
+    })
+    assert schedule.is_success
+    schedule_id = schedule.json()["id"]
+    changed = client.patch(f"/api/v1/schedules/{schedule_id}", headers=headers, json={"title": "Lịch đã sửa"})
+    assert changed.is_success and changed.json()["title"] == "Lịch đã sửa"
+    assert client.delete(f"/api/v1/schedules/{schedule_id}", headers=headers).is_success
+
+    document = client.post("/api/documents/", headers=admin, data={
+        "title": "Văn bản ban đầu",
+        "doc_number": uuid4().hex,
+        "content": "Nội dung kiểm thử.",
+    })
+    assert document.is_success
+    document_id = document.json()["id"]
+    changed_document = client.patch(f"/api/v1/documents/{document_id}", headers=admin, json={
+        "title": "Văn bản đã sửa",
+        "content": "Nội dung đã sửa.",
+    })
+    assert changed_document.is_success
+    assert changed_document.json()["title"] == "Văn bản đã sửa"
+
+    assert audit_logs_collection.find_one({"entity_type": "task", "action": "create"})
+
+
+def test_password_reset_and_session_revocation(client):
+    user, headers = account("employee")
+    password = "SessionTest@123"
+    users_collection.update_one(
+        {"_id": user["_id"]},
+        {"$set": {"password_hash": __import__("backend.security", fromlist=["hash_password"]).hash_password(password)}},
+    )
+    login = client.post("/api/auth/login", json={"username": user["email"], "password": password})
+    assert login.is_success
+    session_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    assert client.get("/api/auth/sessions", headers=session_headers).is_success
+
+    forgot = client.post("/api/auth/forgot-password", json={"identifier": user["email"]})
+    assert forgot.is_success
+    reset_token = forgot.json().get("reset_token")
+    assert reset_token
+    reset_result = client.post("/api/auth/reset-password", json={
+        "token": reset_token,
+        "new_password": "ResetSession@123",
+    })
+    assert reset_result.is_success
+    assert client.post(
+        "/api/auth/login",
+        json={"username": user["email"], "password": "ResetSession@123"},
+    ).is_success
+    reset_login = client.post(
+        "/api/auth/login",
+        json={"username": user["email"], "password": "ResetSession@123"},
+    )
+    assert reset_login.is_success
+    reset_headers = {"Authorization": f"Bearer {reset_login.json()['access_token']}"}
+    changed = client.post(
+        "/api/auth/change-password",
+        headers=reset_headers,
+        json={"current_password": "ResetSession@123", "new_password": "NewSession@123"},
+    )
+    assert changed.is_success
+    assert client.get("/api/auth/me", headers=session_headers).status_code == 401
+    assert client.post(
+        "/api/auth/login",
+        json={"username": user["email"], "password": "NewSession@123"},
+    ).is_success
+
+
+def test_two_step_approval_and_meeting_action_create_task(client):
+    first_user, first_headers = account("manager")
+    second_user, second_headers = account("manager")
+    requester, requester_headers = account("employee")
+    admin = authorization(users_collection.find_one({"username": "admin"}))
+
+    assert client.put("/api/v1/settings/", headers=admin, json={"require_two_step_approval": True}).is_success
+    try:
+        submitted = client.post("/api/v1/approvals/", headers=requester_headers, json={
+            "title": "Trình ký hai cấp",
+            "content": "Nội dung trình ký cần hai người duyệt.",
+            "request_type": "document",
+            "approver_ids": [str(first_user["_id"]), str(second_user["_id"])],
+        })
+        assert submitted.is_success
+        approval_id = submitted.json()["id"]
+        first_decision = client.post(f"/api/v1/approvals/{approval_id}/decide", headers=first_headers, json={"action": "approved"})
+        assert first_decision.is_success and first_decision.json()["status"] == "pending"
+        second_decision = client.post(f"/api/v1/approvals/{approval_id}/decide", headers=second_headers, json={"action": "approved"})
+        assert second_decision.is_success and second_decision.json()["status"] == "approved"
+    finally:
+        settings_collection.delete_one({"_id": "global_config"})
+
+    _, headers = account("employee")
+    meeting = client.post("/api/v1/meetings/generate-minutes", headers=headers, json={
+        "title": "Họp kiểm thử đầu việc",
+        "meeting_date": "2026-12-20",
+        "participants": ["Nguyễn A"],
+        "raw_notes": "Cần hoàn thành báo cáo trước ngày 25/12.",
+    })
+    assert meeting.is_success
+    meeting_id = meeting.json()["id"]
+    assignee_id = str(users_collection.find_one({"role": "employee"})["_id"])
+    converted = client.post(
+        f"/api/v1/meetings/{meeting_id}/action-items/tasks",
+        headers=headers,
+        json={"action_item_index": 0, "assignee_id": assignee_id, "deadline": "2026-12-25T10:00:00+07:00"},
+    )
+    assert converted.is_success
+    assert tasks_collection.find_one({"_id": ObjectId(converted.json()["id"])})

@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import jwt
+from uuid import uuid4
 from dotenv import load_dotenv
 from pwdlib import PasswordHash
 
@@ -55,5 +56,5 @@ def verify_password(password: str, hashed_password: str):
 def create_access_token(data: dict):
     payload = data.copy()
     expire = datetime.now(timezone.utc) + timedelta(minutes=get_access_token_expire_minutes())
-    payload.update({"exp": expire})
+    payload.update({"exp": expire, "jti": payload.get("jti") or uuid4().hex})
     return jwt.encode(payload, get_secret_key(), algorithm=get_algorithm())

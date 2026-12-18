@@ -71,10 +71,6 @@
                     <i data-lucide="cloud" class="w-4 h-4 shrink-0"></i>
                     <span>Google Lịch & Drive</span>
                 </a>
-                <button onclick="switchTab('comms', this); loadComms();" data-module="comms" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
-                    <i data-lucide="messages-square" class="w-4 h-4 shrink-0"></i>
-                    <span>Chat & Email nội bộ</span>
-                </button>
                 <button onclick="switchTab('workflow', this); if (canAccess('documents')) loadDocuments(); loadApprovals();" data-module="documents approvals" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
                     <i data-lucide="file-signature" class="w-4 h-4 shrink-0"></i>
                     <span>Trình ký & Phê duyệt</span>
@@ -266,39 +262,7 @@
                 </div>
             </div>
 
-            <!-- 3. TAB CHAT & EMAIL NỘI BỘ -->
-            <div id="tab-comms" class="tab-content hidden space-y-6">
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col h-[520px]">
-                        <div class="flex justify-between items-center border-b pb-3 mb-3">
-                            <h3 class="font-bold text-base">Kênh Chat Nội Bộ (#general)</h3>
-                            <button onclick="loadChatMessages()" class="text-xs text-indigo-600 hover:underline">Làm mới</button>
-                        </div>
-                        <div id="internalChatBox" class="flex-1 overflow-y-auto space-y-3 p-2 bg-slate-50 rounded-lg text-sm"></div>
-                        <form id="sendChatForm" class="mt-3 flex gap-2">
-                            <input type="text" id="chatMsgInput" required placeholder="Nhập tin nhắn gửi toàn phòng..." class="flex-1 border border-slate-200 rounded-lg px-3 py-2 text-sm">
-                            <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium">Gửi</button>
-                        </form>
-                    </div>
-
-                    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col h-[520px]">
-                        <h3 class="font-bold text-base border-b pb-3 mb-3">Thư Nội Bộ (Hộp thư đến & Gửi thư)</h3>
-                        <form id="sendEmailForm" class="space-y-2 border-b pb-4 mb-3">
-                            <div class="grid grid-cols-2 gap-2">
-                                <input type="email" id="emailTo" required placeholder="Email người nhận..." class="border border-slate-200 rounded-lg px-3 py-1.5 text-xs">
-                                <input type="text" id="emailSubject" required placeholder="Tiêu đề thư..." class="border border-slate-200 rounded-lg px-3 py-1.5 text-xs">
-                            </div>
-                            <div class="flex gap-2">
-                                <input type="text" id="emailBody" required placeholder="Nội dung thư nội bộ..." class="flex-1 border border-slate-200 rounded-lg px-3 py-1.5 text-xs">
-                                <button type="submit" class="bg-emerald-600 text-white px-4 py-1.5 rounded-lg text-xs font-medium">Gửi thư</button>
-                            </div>
-                        </form>
-                        <div id="inboxList" class="flex-1 overflow-y-auto space-y-2 text-xs"></div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 4. TAB TRÌNH KÝ & PHÊ DUYỆT -->
+            <!-- 3. TAB TRÌNH KÝ & PHÊ DUYỆT -->
             <div id="tab-workflow" class="tab-content hidden space-y-6">
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
@@ -403,7 +367,7 @@
                 </section>
             </div>
 
-            <!-- 5. TAB QUẢN LÝ NHÂN VIÊN -->
+            <!-- 4. TAB QUẢN LÝ NHÂN VIÊN -->
             <div id="tab-employees" class="tab-content hidden space-y-6">
                 <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
                     <h3 class="font-bold text-lg mb-4">Quản lý phòng ban</h3>
@@ -449,7 +413,7 @@
                 </div>
             </div>
 
-           <!-- 6. TAB BÁO CÁO THỐNG KÊ (CÓ BIỂU ĐỒ TRỰC QUAN) -->
+           <!-- 5. TAB BÁO CÁO THỐNG KÊ (CÓ BIỂU ĐỒ TRỰC QUAN) -->
          <div id="tab-reports" class="tab-content hidden space-y-6">
              <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="reportKpiCards"></div>
              <button type="button" onclick="exportReportsCsv()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
@@ -485,7 +449,7 @@
              </div>
          </div>
 
-            <!-- 7. TAB CÀI ĐẶT, GIAO DIỆN SÁNG/TỐI & NGÔN NGỮ -->
+            <!-- 6. TAB CÀI ĐẶT, GIAO DIỆN SÁNG/TỐI & NGÔN NGỮ -->
             <div id="tab-settings" class="tab-content hidden space-y-6">
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <!-- Cài đặt Giao diện & Ngôn ngữ -->
@@ -600,7 +564,7 @@
     </aside>
 
     <script src="/static/js/document-download.js"></script>
-    <script src="/static/js/dashboard.js?v=3"></script>
+    <script src="/static/js/dashboard.js?v=5"></script>
     <script>
         if (window.lucide) { lucide.createIcons(); }
         loadCurrentUser();

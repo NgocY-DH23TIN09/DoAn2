@@ -88,7 +88,6 @@
         "Công việc": "Tasks",
         "Quản lý Công việc": "Task Management",
         "Lịch làm việc": "Work Schedule",
-        "Chat & Email nội bộ": "Internal Chat & Email",
         "Trình ký & Phê duyệt": "Approvals & E-Sign",
         "Quản lý nhân viên": "Employee Management",
         "Báo cáo thống kê": "Reports & Analytics",

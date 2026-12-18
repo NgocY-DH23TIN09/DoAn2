@@ -55,6 +55,14 @@ def test_module_permissions_and_role_ceiling(client):
     assert client.get("/api/v1/reports/overview", headers=employee).status_code == 403
     assert client.get("/api/v1/reports/overview", headers=manager).status_code == 200
     try:
+        settings_collection.update_one(
+            {"_id": "global_config"},
+            {"$set": {"permissions": {"manager": ["documents", "comms"], "employee": ["comms"]}}},
+            upsert=True,
+        )
+        current_permissions = client.get("/api/v1/settings/", headers=admin).json()["permissions"]
+        assert "comms" not in current_permissions["manager"]
+        assert "comms" not in current_permissions["employee"]
         response = client.put("/api/v1/settings/", headers=admin, json={"permissions": {"manager": ["documents"]}})
         assert response.is_success
         assert client.get("/api/v1/reports/overview", headers=manager).status_code == 403
@@ -174,7 +182,7 @@ def test_bound_proposal_schedule_and_input_validation(client):
     assert event in client.get(endpoint, headers=admin).json()
     assert client.post(endpoint, headers=admin, json={**starts, "end_time": "2026-11-30T02:00:00Z"}).status_code == 422
     assert client.post(endpoint, headers=admin, json={**starts, "title": "   "}).status_code == 422
-    assert client.get("/api/v1/comms/chat/general?limit=0", headers=admin).status_code == 422
+    assert client.get("/api/v1/comms/chat/general", headers=admin).status_code == 404
 
     payload = {"title": "Tên văn bản", "doc_number": uuid4().hex, "doc_type": "internal"}
     for key in payload:

@@ -14,7 +14,6 @@ from backend.routers import (
     approvals,
     assistant,
     auth,
-    communications,
     documents,
     employees,
     google_workspace,
@@ -66,7 +65,6 @@ app.include_router(documents.router)
 app.include_router(meetings.router)
 app.include_router(tasks.router)
 app.include_router(schedules.router)
-app.include_router(communications.router)
 app.include_router(approvals.router)
 app.include_router(employees.router)
 app.include_router(reports.router)

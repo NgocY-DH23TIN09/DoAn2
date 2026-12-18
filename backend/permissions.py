@@ -1,6 +1,6 @@
 from backend.database import settings_collection
 
-MODULES = ("dashboard", "tasks", "documents", "schedules", "meetings", "comms", "approvals", "employees", "reports", "assistant", "settings")
+MODULES = ("dashboard", "tasks", "documents", "schedules", "meetings", "approvals", "employees", "reports", "assistant", "settings")
 DEFAULT_PERMISSIONS = {
     "admin": list(MODULES),
     "manager": [module for module in MODULES if module != "settings"],

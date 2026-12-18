@@ -26,10 +26,17 @@ class SystemSettingsPayload(BaseModel):
 @router.get("/", dependencies=[Depends(require_roles("admin"))])
 def get_system_settings():
     config = system_config()
+    configured_permissions = {**DEFAULT_PERMISSIONS, **(config.get("permissions") or {})}
+    permissions = {
+        role: [module for module in modules if module in MODULES]
+        for role, modules in configured_permissions.items()
+        if isinstance(modules, list)
+    }
+    permissions["admin"] = list(MODULES)
     return {
         **SystemSettingsPayload().model_dump(),
         **config,
-        "permissions": {**DEFAULT_PERMISSIONS, **(config.get("permissions") or {}), "admin": list(MODULES)},
+        "permissions": permissions,
         "require_two_step_approval": bool(config.get("require_two_step_approval", False)),
         "two_step_approval_supported": True,
     }

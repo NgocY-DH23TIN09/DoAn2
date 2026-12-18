@@ -52,13 +52,13 @@ Hệ thống sử dụng MongoDB để lưu dữ liệu nghiệp vụ. `MONGODB_
 | `tasks` | Công việc được giao cho nhân viên. | `title`, `description`, `priority`, `status`, `deadline`, `creator_id`, `assignee_id`, `created_at` |
 | `meetings` | Ghi chú, biên bản và đầu việc rút ra từ cuộc họp. | `title`, `meeting_date`, `participants`, `raw_notes`, `ai_summary`, `action_items`, `standard_filename`, `created_at` |
 | `schedules` | Lịch làm việc cá nhân, phòng ban hoặc toàn công ty. | `title`, `description`, `start_time`, `end_time`, `location`, `scope`, `department`, `owner_id`, `owner_name` |
-| `internal_messages` | Tin nhắn trao đổi theo kênh nội bộ. | `channel`, `sender_id`, `sender_name`, `sender_role`, `content`, `created_at` |
-| `internal_emails` | Thư nội bộ và trạng thái đã đọc của người nhận. | `sender_id`, `recipient_id`, `sender_email`, `recipient_email`, `subject`, `body`, `is_read`, `created_at` |
 | `approval_workflows` | Phiếu trình ký nghỉ phép, chi phí, văn bản hoặc mua sắm; lưu lịch sử xử lý trong cùng bản ghi. | `code`, `title`, `request_type`, `content`, `amount`, `requester_id`, `approver_id`, `status`, `history`, `created_at`, `decided_at` |
 | `system_settings` | Cấu hình tổ chức, giao diện, phân quyền và liên kết kho tài liệu Drive. | Bản ghi `global_config` chứa `organization_name`, `language`, `theme`, `ai_auto_summarize`, `permissions`; các bản ghi kho Drive chứa `owner_user_id`, `owner_email`, `client_id`, `folder_id`, `folder_name`, `ready`. |
 | `google_workspace_connections` | Cấu hình OAuth Google dùng chung, kết nối Google riêng của từng người dùng và trạng thái chờ cấp quyền. | Client ID, Client Secret đã mã hóa, redirect URI, thông tin tài khoản Google, thông tin xác thực đã mã hóa và `pending`. |
 | `oauth_login_states` | Trạng thái tạm phục vụ đăng nhập OAuth và kiểm tra phiên đăng nhập. | `_id` là giá trị băm của state; `provider`, `client_id`, `redirect_uri`, `binding`, `verifier`, `expires_at`. |
 | `ai_interactions` | Lịch sử tóm tắt, phân tích và hỏi đáp với trợ lý AI. | `action`, `document_id`, `input_text`, `output_text`, `created_at` |
+
+Các database đã dùng phiên bản cũ có thể còn collection `internal_messages` và `internal_emails`. Phiên bản hiện tại không còn đọc hoặc ghi các collection này, và không xóa chúng hay dữ liệu bên trong khi khởi động.
 
 ### Quan hệ và quy ước dữ liệu
 

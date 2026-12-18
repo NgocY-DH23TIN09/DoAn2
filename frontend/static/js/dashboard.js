@@ -248,110 +248,7 @@ async function deleteSchedule(id) {
     if (res.ok) loadSchedules();
 }
 
-// ================= 2. CHAT & EMAIL NỘI BỘ =================
-function loadComms() {
-    loadChatMessages();
-    loadEmails();
-}
-
-async function loadChatMessages() {
-    const res = await fetch("/api/v1/comms/chat/general", { headers: getAuthHeaders() });
-    if (!res.ok) return;
-    const msgs = await res.json();
-    const box = document.getElementById("internalChatBox");
-    box.innerHTML = msgs.map(m => `
-        <div class="bg-white p-2.5 rounded-lg border border-slate-200">
-            <div class="flex justify-between text-xs text-slate-500 mb-1">
-                <strong class="text-indigo-700">${escapeHtml(m.sender_name)}</strong>
-                <span>${new Date(m.created_at).toLocaleTimeString("vi-VN")}</span>
-            </div>
-            <p class="text-slate-800">${escapeHtml(m.content)}</p>
-            ${(m.sender_id === dashboardUser.id || dashboardUser.role === "admin") ? `
-                <div class="mt-2 flex gap-2 text-xs">
-                    ${m.sender_id === dashboardUser.id ? `<button type="button" class="text-indigo-700" onclick="editChatMessage('${m.id}')">Sửa</button>` : ""}
-                    <button type="button" class="text-rose-700" onclick="recallChatMessage('${m.id}')">Thu hồi</button>
-                </div>` : ""}
-        </div>
-    `).join("") || '<p class="text-xs text-slate-400">Chưa có tin nhắn nào.</p>';
-    box.scrollTop = box.scrollHeight;
-}
-
-document.getElementById("sendChatForm")?.addEventListener("submit", async e => {
-    e.preventDefault();
-    const input = document.getElementById("chatMsgInput");
-    const res = await fetch("/api/v1/comms/chat", {
-        method: "POST",
-        headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ channel: "general", content: input.value })
-    });
-    if (res.ok) { input.value = ""; playNotification(); loadChatMessages(); }
-});
-
-async function editChatMessage(messageId) {
-    const content = prompt("Nội dung tin nhắn mới:");
-    if (!content?.trim()) return;
-    const response = await fetch(`/api/v1/comms/chat/${messageId}`, {
-        method: "PATCH",
-        headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ content: content.trim() }),
-    });
-    if (response.ok) await loadChatMessages();
-    else alert((await response.json()).detail || "Không thể sửa tin nhắn.");
-}
-
-async function recallChatMessage(messageId) {
-    if (!confirm("Thu hồi tin nhắn này?")) return;
-    const response = await fetch(`/api/v1/comms/chat/${messageId}`, {
-        method: "DELETE",
-        headers: getAuthHeaders(),
-    });
-    if (response.ok) await loadChatMessages();
-    else alert((await response.json()).detail || "Không thể thu hồi tin nhắn.");
-}
-
-async function loadEmails() {
-    const res = await fetch("/api/v1/comms/emails?box=inbox", { headers: getAuthHeaders() });
-    if (!res.ok) return;
-    const emails = await res.json();
-    document.getElementById("inboxList").innerHTML = emails.map(m => `
-        <div class="p-2.5 border rounded-lg ${m.is_read ? 'bg-white' : 'bg-indigo-50/50 border-indigo-200'}">
-            <div class="flex justify-between font-semibold">
-                <span>${escapeHtml(m.subject)}</span>
-                <span class="text-slate-400">${escapeHtml(m.sender_name)}</span>
-            </div>
-            <p class="text-slate-600 mt-1">${escapeHtml(m.body)}</p>
-            ${m.sender_id === dashboardUser.id ? `<button type="button" class="mt-2 text-xs text-rose-700" onclick="recallEmail('${m.id}')">Thu hồi thư</button>` : ""}
-        </div>
-    `).join("") || '<p class="text-slate-400">Hộp thư đến trống.</p>';
-}
-
-document.getElementById("sendEmailForm")?.addEventListener("submit", async e => {
-    e.preventDefault();
-    const res = await fetch("/api/v1/comms/emails", {
-        method: "POST",
-        headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-            recipient_email: document.getElementById("emailTo").value,
-            subject: document.getElementById("emailSubject").value,
-            body: document.getElementById("emailBody").value
-        })
-    });
-    const data = await res.json();
-    if (res.ok) { alert(data.message); e.target.reset(); loadEmails(); }
-    else { alert(data.detail || "Gửi thư thất bại"); }
-});
-
-async function recallEmail(emailId) {
-    if (!confirm("Thu hồi thư nội bộ này?")) return;
-    const response = await fetch(`/api/v1/comms/emails/${emailId}`, {
-        method: "DELETE",
-        headers: getAuthHeaders(),
-    });
-    if (response.ok) await loadEmails();
-    else alert((await response.json()).detail || "Không thể thu hồi thư.");
-}
-
-// ================= 3. QUẢN LÝ NHÂN VIÊN =================
+// ================= 2. QUẢN LÝ NHÂN VIÊN =================
 
 async function loadApprovals() {
     if (!canAccess("approvals")) return;
@@ -535,7 +432,7 @@ async function resetEmployeePassword(employeeId) {
     }
 }
 
-// ================= 4. BÁO CÁO THỐNG KÊ & BIỂU ĐỒ =================
+// ================= 3. BÁO CÁO THỐNG KÊ & BIỂU ĐỒ =================
 let deptChartInstance = null;
 let taskDocChartInstance = null;
 let overviewBarChartInstance = null;
@@ -677,7 +574,7 @@ async function loadReports() {
         });
     }
 }
-// ================= 5. CÀI ĐẶT, GIAO DIỆN SÁNG/TỐI & NGÔN NGỮ =================
+// ================= 4. CÀI ĐẶT, GIAO DIỆN SÁNG/TỐI & NGÔN NGỮ =================
 let currentTheme = localStorage.getItem("ui_theme") || "light";
 let currentLang = localStorage.getItem("ui_lang") || "vi";
 const soundPreference = document.getElementById("cfgSound");
@@ -789,12 +686,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    setInterval(() => {
-        if (document.getElementById("tab-comms")?.classList.contains("hidden") === false) {
-            loadChatMessages();
-            loadEmails();
-        }
-    }, 15000);
 });
 
 async function loadSessions() {
@@ -856,7 +747,7 @@ async function loadSettings() {
 function renderPermissionMatrix(permissions) {
     const labels = {
         tasks: "Công việc", documents: "Tài liệu", schedules: "Lịch", meetings: "Cuộc họp",
-        comms: "Chat và email", approvals: "Trình ký", employees: "Nhân sự", reports: "Báo cáo", assistant: "Trợ lý AI"
+        approvals: "Trình ký", employees: "Nhân sự", reports: "Báo cáo", assistant: "Trợ lý AI"
     };
     document.getElementById("permissionMatrix").innerHTML = `
         <table class="w-full text-sm">

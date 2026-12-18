@@ -24,10 +24,8 @@ documents_collection: Collection = db["documents"]
 tasks_collection: Collection = db["tasks"]
 meetings_collection: Collection = db["meetings"]
 
-# Các collection bổ sung cho 6 phân hệ mới
+# Các collection nghiệp vụ bổ sung
 schedules_collection: Collection = db["schedules"]
-messages_collection: Collection = db["internal_messages"]
-emails_collection: Collection = db["internal_emails"]
 approvals_collection: Collection = db["approval_workflows"]
 departments_collection: Collection = db["departments"]
 settings_collection: Collection = db["system_settings"]
@@ -53,8 +51,6 @@ def ensure_database_schema() -> None:
     )
     documents_collection.create_index("doc_number", unique=True)
     schedules_collection.create_index([("start_time", 1), ("owner_id", 1)])
-    emails_collection.create_index([("recipient_id", 1), ("created_at", -1)])
-    messages_collection.create_index([("channel", 1), ("created_at", -1)])
     approvals_collection.create_index([("status", 1), ("created_at", -1)])
     approvals_collection.create_index("code", unique=True, partialFilterExpression={"code": {"$type": "string"}})
     google_workspace_collection.create_index("pending.state_hash", unique=True, sparse=True)

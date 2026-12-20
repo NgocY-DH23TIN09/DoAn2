@@ -81,25 +81,22 @@ async function loadStatus() {
         renderSavedAccounts(accounts);
         connectButton.textContent = accounts.length ? "Thêm tài khoản Google" : "Kết nối Google";
         disconnectButton.hidden = !status.connected;
-        if (status.can_configure && configPanel.hidden && !status.configured) {
-            configPanel.open = true;
-        }
-        configPanel.hidden = !status.can_configure;
+        configPanel.hidden = false;
+        if (!status.personal_configured && !configPanel.open) configPanel.open = true;
         byId("oauthRedirectUri").value = status.setup_redirect_uri || "";
-        byId("googleConfigSummary").textContent = status.configured
-            ? "Cấu hình Google đã lưu · Chỉ mở khi cần thay đổi"
-            : "Cấu hình Google Calendar API và Google Drive API";
+        byId("googleConfigSummary").textContent = status.personal_configured
+            ? "Cloud riêng đã lưu · Chỉ mở khi cần thay đổi"
+            : "Tạo cấu hình Google Cloud riêng cho tài khoản này";
         byId("googleServices").hidden = !status.connected;
         if (status.connected) {
             statusText.textContent = `Đang dùng ${status.email}`;
             await Promise.all([loadCalendar(), loadDrive()]);
         } else {
-            statusText.textContent = status.message || (accounts.length
+            statusText.textContent = !status.personal_configured && status.configured
+                ? "Bạn chưa lưu Cloud riêng. Kết nối sẽ dùng cấu hình có sẵn cho đến khi bạn lưu cấu hình của mình."
+                : status.message || (accounts.length
                 ? "Chọn tài khoản đã lưu bên dưới để dùng Google Lịch và Drive."
                 : "Kết nối lần đầu để lưu tài khoản Google và dùng lại ở những lần sau.");
-            if (!status.configured && !status.can_configure) {
-                statusText.textContent += " Liên hệ quản trị viên để nhập cấu hình Google.";
-            }
             byId("calendarEvents").replaceChildren();
             byId("driveFiles").replaceChildren();
         }
@@ -146,7 +143,7 @@ configForm.addEventListener("submit", async event => {
         updateConfigMethod();
         configStatus.textContent = "Đã lưu cấu hình Google.";
         configPanel.open = false;
-        setNotice("Đã lưu cấu hình. Chọn Kết nối Google để cấp quyền.");
+        setNotice("Đã lưu cấu hình Cloud riêng. Chọn Kết nối Google để cấp quyền.");
         await loadStatus();
         if (!connectButton.hidden) connectButton.focus();
     } catch (error) {

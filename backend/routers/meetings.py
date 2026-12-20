@@ -213,7 +213,7 @@ def _get_meetings_col():
 
 def _workspace_email(user_id: str) -> str | None:
     try:
-        client = google_workspace.load_client()
+        client = google_workspace.load_client(user_id=user_id)
     except google_workspace.GoogleWorkspaceError:
         return None
     return google_workspace.connected_email(user_id, client)

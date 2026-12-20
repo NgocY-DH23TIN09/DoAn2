@@ -55,7 +55,10 @@ def drive_library(monkeypatch):
     key = f"drive-library-test-{uuid4().hex}"
     monkeypatch.setattr(document_storage, "LIBRARY_ID", key)
     monkeypatch.setenv("GEMINI_API_KEY", "")
-    monkeypatch.setattr(google_workspace, "load_client", lambda: google_workspace.OAuthClient("client", "secret", "redirect"))
+    monkeypatch.setattr(
+        google_workspace, "load_client",
+        lambda origin=None, user_id=None: google_workspace.OAuthClient("client", "secret", "redirect"),
+    )
     monkeypatch.setattr(google_workspace, "connected_email", lambda user_id, client: "owner@example.com")
 
     class Files:

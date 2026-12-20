@@ -36,10 +36,10 @@
             <ul id="savedAccountsList" class="entries"></ul>
         </section>
         <details id="googleConfig" class="panel configuration" hidden>
-            <summary id="googleConfigSummary">Cấu hình Google Calendar API và Google Drive API</summary>
+            <summary id="googleConfigSummary">Cấu hình Google Cloud riêng của bạn</summary>
             <div class="config-content">
-                <p>Chỉ cần cấu hình một lần cho hệ thống. Các tài khoản Google dùng chung cấu hình này và được lưu riêng theo người dùng NexusOffice sau khi cấp quyền thành công.</p>
-                <p>Bật cả hai API trong cùng một project. NexusOffice dùng một OAuth client loại Web application để kết nối tài khoản Google.</p>
+                <p>Mỗi tài khoản NexusOffice có thể dùng Google Cloud project và OAuth client riêng. Client Secret được mã hóa và chỉ dùng cho tài khoản của bạn.</p>
+                <p>Trong project của bạn, bật cả hai API và tạo OAuth client loại Web application. Dùng Authorized redirect URI bên dưới.</p>
                 <div class="api-links" aria-label="Dịch vụ Google cần bật">
                     <div>
                         <strong>Google Calendar API</strong>
@@ -78,7 +78,7 @@
                             <input id="googleClientSecret" name="client_secret" type="password" autocomplete="new-password" maxlength="256" required>
                         </div>
                     </fieldset>
-                    <button id="saveGoogleConfig" type="submit">Lưu cấu hình Google</button>
+                    <button id="saveGoogleConfig" type="submit">Lưu Cloud riêng của tôi</button>
                     <p id="configurationStatus" role="status"></p>
                 </form>
             </div>

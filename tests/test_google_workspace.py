@@ -266,37 +266,46 @@ def _admin_headers(client):
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
-def test_only_admin_can_save_google_oauth_config_and_secret_is_encrypted(workspace_user):
-    client, employee_headers, _ = workspace_user
-    data = {
+def test_each_user_can_save_and_use_a_private_google_oauth_config(workspace_user):
+    client, employee_headers, employee_id = workspace_user
+    employee_data = {
         "client_id": "999-nexus-qa.apps.googleusercontent.com",
-        "client_secret": "qa-value-for-client-secret",
+        "client_secret": "qa-value-for-employee-secret",
     }
-    assert not client.get("/api/v1/google/status", headers=employee_headers).json()["can_configure"]
-    assert client.put("/api/v1/google/config", headers=employee_headers, data=data).status_code == 403
-    assert google_workspace_collection.find_one({"_id": workspace.CLIENT_CONFIG_ID}) is None
-
-    headers = _admin_headers(client)
-    initial_status = client.get("/api/v1/google/status", headers=headers).json()
-    assert initial_status["can_configure"]
-    assert initial_status["setup_redirect_uri"] == "http://127.0.0.1:8001/auth/google/callback"
-    save = client.put("/api/v1/google/config", headers=headers, data=data)
+    initial_status = client.get("/api/v1/google/status", headers=employee_headers).json()
+    assert initial_status["can_configure"] and not initial_status["personal_configured"]
+    assert initial_status["setup_redirect_uri"] == ORIGIN + workspace.CALLBACK_PATH
+    save = client.put("/api/v1/google/config", headers=employee_headers, data=employee_data)
     assert save.json() == {"configured": True, "redirect_uri": ORIGIN + workspace.CALLBACK_PATH}
     assert save.headers["cache-control"] == "no-store"
-    assert data["client_secret"] not in save.text
-    record = google_workspace_collection.find_one({"_id": workspace.CLIENT_CONFIG_ID})
-    assert data["client_secret"] not in str(record)
-    assert workspace.load_client().client_secret == data["client_secret"]
+    assert employee_data["client_secret"] not in save.text
+    employee_record = google_workspace_collection.find_one({"_id": employee_id})
+    assert employee_data["client_secret"] not in str(employee_record)
+    assert workspace.load_client(user_id=employee_id).client_secret == employee_data["client_secret"]
+    assert client.get("/api/v1/google/status", headers=employee_headers).json()["personal_configured"]
 
-    response = client.post("/api/v1/google/connect", headers=employee_headers)
-    query = parse_qs(urlsplit(response.json()["authorization_url"]).query)
-    assert query["client_id"] == [data["client_id"]]
-    assert "client_secret" not in query
+    admin_headers = _admin_headers(client)
+    admin_id = str(users_collection.find_one({"username": "admin"})["_id"])
+    google_workspace_collection.update_one({"_id": admin_id}, {"$unset": {"oauth_client": ""}})
+    admin_data = {
+        "client_id": "998-nexus-qa.apps.googleusercontent.com",
+        "client_secret": "qa-value-for-admin-secret",
+    }
+    try:
+        admin_save = client.put("/api/v1/google/config", headers=admin_headers, data=admin_data)
+        assert admin_save.is_success
+        assert workspace.load_client(user_id=admin_id).client_secret == admin_data["client_secret"]
+        assert workspace.load_client(user_id=employee_id).client_id == employee_data["client_id"]
+        response = client.post("/api/v1/google/connect", headers=employee_headers)
+        query = parse_qs(urlsplit(response.json()["authorization_url"]).query)
+        assert query["client_id"] == [employee_data["client_id"]]
+        assert "client_secret" not in query
+    finally:
+        google_workspace_collection.update_one({"_id": admin_id}, {"$unset": {"oauth_client": ""}})
 
 
 def test_saved_legacy_callback_uri_uses_new_callback_path(workspace_user):
-    client, _, _ = workspace_user
-    headers = _admin_headers(client)
+    client, headers, user_id = workspace_user
     data = {
         "client_id": "999-nexus-qa.apps.googleusercontent.com",
         "client_secret": "qa-value-for-client-secret",
@@ -304,18 +313,17 @@ def test_saved_legacy_callback_uri_uses_new_callback_path(workspace_user):
     assert client.put("/api/v1/google/config", headers=headers, data=data).is_success
 
     google_workspace_collection.update_one(
-        {"_id": workspace.CLIENT_CONFIG_ID},
-        {"$set": {"redirect_uri": ORIGIN + workspace.LEGACY_CALLBACK_PATH}},
+        {"_id": user_id},
+        {"$set": {"oauth_client.redirect_uri": ORIGIN + workspace.LEGACY_CALLBACK_PATH}},
     )
 
-    assert workspace.load_client().redirect_uri == ORIGIN + workspace.CALLBACK_PATH
+    assert workspace.load_client(user_id=user_id).redirect_uri == ORIGIN + workspace.CALLBACK_PATH
     status = client.get("/api/v1/google/status", headers=headers)
     assert status.json()["redirect_uri"] == ORIGIN + workspace.CALLBACK_PATH
 
 
 def test_upload_accepts_google_web_client_json_with_the_current_callback(workspace_user):
-    client, _, _ = workspace_user
-    headers = _admin_headers(client)
+    client, headers, user_id = workspace_user
     web = {
         "client_id": "998-nexus-qa.apps.googleusercontent.com",
         "client_secret": "qa-secret-from-web-client-json",
@@ -331,7 +339,7 @@ def test_upload_accepts_google_web_client_json_with_the_current_callback(workspa
     assert invalid.status_code == 422 and "Redirect URI" in invalid.json()["detail"]
     assert web["client_secret"] not in invalid.text
     assert upload({"installed": web}).status_code == 422
-    assert google_workspace_collection.find_one({"_id": workspace.CLIENT_CONFIG_ID}) is None
+    assert not workspace.has_personal_client_config(user_id)
     web["redirect_uris"] = [ORIGIN + workspace.CALLBACK_PATH]
     assert upload({"web": web}).is_success
-    assert workspace.load_client().client_id == web["client_id"]
+    assert workspace.load_client(user_id=user_id).client_id == web["client_id"]

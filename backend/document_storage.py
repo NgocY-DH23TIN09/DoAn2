@@ -56,7 +56,8 @@ def library_status(user: dict) -> dict:
     binding = settings_collection.find_one({"_id": LIBRARY_ID})
     admin = user.get("role") == "admin" and user.get("is_active", True)
     try:
-        client = workspace.load_client()
+        client_user_id = binding.get("owner_user_id", user["id"]) if binding else user["id"]
+        client = workspace.load_client(user_id=client_user_id)
     except workspace.GoogleWorkspaceError:
         client = None
     if binding:
@@ -279,7 +280,7 @@ def _ensure_folder(files, key: str, name: str, owner: dict, parent_id: str | Non
 
 def activate_library(user: dict) -> dict:
     with _drive_errors():
-        client = workspace.load_client()
+        client = workspace.load_client(user_id=user["id"])
         email = workspace.connected_email(user["id"], client)
         if not email:
             raise workspace.GoogleWorkspaceError("Hãy liên kết Google Drive trước khi tạo kho tài liệu.", 409)

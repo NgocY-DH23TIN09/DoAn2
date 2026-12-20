@@ -64,8 +64,20 @@ def _allowed_redirect(uri: str) -> bool:
     )
 
 
-def load_client(origin: str | None = None) -> OAuthClient:
-    saved = google_workspace_collection.find_one({"_id": CLIENT_CONFIG_ID})
+def has_personal_client_config(user_id: str) -> bool:
+    return google_workspace_collection.find_one(
+        {"_id": user_id, "oauth_client.client_id": {"$exists": True}},
+        {"_id": 1},
+    ) is not None
+
+
+def load_client(origin: str | None = None, user_id: str | None = None) -> OAuthClient:
+    saved = None
+    if user_id:
+        saved = google_workspace_collection.find_one({"_id": user_id}, {"oauth_client": 1})
+        saved = saved.get("oauth_client") if saved else None
+    if not saved:
+        saved = google_workspace_collection.find_one({"_id": CLIENT_CONFIG_ID})
     if saved:
         try:
             encrypted = saved["client_secret"]
@@ -78,7 +90,7 @@ def load_client(origin: str | None = None) -> OAuthClient:
                 raise ValueError("Invalid saved OAuth redirect URI")
             return OAuthClient(saved["client_id"], secret, redirect_uri)
         except (InvalidToken, KeyError, AttributeError, TypeError, UnicodeError, ValueError) as exc:
-            raise GoogleWorkspaceError("Không đọc được cấu hình OAuth đã lưu. Quản trị viên cần nhập lại cấu hình.") from exc
+            raise GoogleWorkspaceError("Không đọc được cấu hình OAuth đã lưu. Hãy nhập lại cấu hình Google Cloud.") from exc
     return _load_client_file(origin)
 
 
@@ -123,13 +135,13 @@ def validate_client_config(client_id: str, client_secret: str, redirect_uri: str
 
 def save_client_config(client: OAuthClient, user_id: str) -> None:
     encrypted = _credential_cipher(CLIENT_SECRET_PURPOSE).encrypt(client.client_secret.encode()).decode()
-    google_workspace_collection.update_one({"_id": CLIENT_CONFIG_ID}, {"$set": {
+    google_workspace_collection.update_one({"_id": user_id}, {"$set": {"oauth_client": {
         "client_id": client.client_id,
         "client_secret": encrypted,
         "redirect_uri": client.redirect_uri,
         "updated_at": datetime.now(timezone.utc),
         "updated_by": user_id,
-    }}, upsert=True)
+    }}}, upsert=True)
 
 
 def secret_hash(value: str) -> str:
@@ -276,7 +288,7 @@ def get_service(
     user_id: str, api: str, version: str, *,
     expected_email: str | None = None, expected_client_id: str | None = None,
 ):
-    client = load_client()
+    client = load_client(user_id=user_id)
     if expected_client_id is not None and client.client_id != expected_client_id:
         raise GoogleWorkspaceError("Hãy khôi phục OAuth client đã dùng để kết nối kho Drive.", 409)
     query = {"_id": user_id, "connection.client_id": client.client_id}

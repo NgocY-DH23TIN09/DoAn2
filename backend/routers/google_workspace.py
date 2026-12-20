@@ -61,10 +61,11 @@ def status(request: Request, user: dict = Depends(_active_user)):
     setup_uri = f"{_origin(request)}{workspace.CALLBACK_PATH}"
     response = {
         "configured": False, "connected": False, "email": None, "accounts": [],
-        "can_configure": user.get("role") == "admin", "setup_redirect_uri": setup_uri,
+        "can_configure": True, "personal_configured": workspace.has_personal_client_config(user["id"]),
+        "setup_redirect_uri": setup_uri,
     }
     try:
-        client = workspace.load_client(_origin(request))
+        client = workspace.load_client(_origin(request), user["id"])
     except workspace.GoogleWorkspaceError as exc:
         return {**response, "message": str(exc), "redirect_uri": setup_uri}
     email = workspace.connected_email(user["id"], client)
@@ -100,8 +101,6 @@ async def _read_oauth_json(file: FormUploadFile, redirect_uri: str) -> tuple[str
 
 @router.put("/config")
 async def configure(request: Request, response: Response, user: dict = Depends(_active_user)):
-    if user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên được lưu cấu hình OAuth Google.")
     redirect_uri = f"{_origin(request)}{workspace.CALLBACK_PATH}"
     length = request.headers.get("content-length", "")
     if length.isdecimal() and int(length) > MAX_OAUTH_JSON_SIZE * 2:
@@ -132,7 +131,7 @@ def connect(
 ):
     origin = _origin(request)
     try:
-        client = workspace.load_client(origin)
+        client = workspace.load_client(origin, user["id"])
     except workspace.GoogleWorkspaceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     if client.redirect_uri != f"{origin}{workspace.CALLBACK_PATH}":
@@ -201,7 +200,7 @@ def callback(request: Request, state: str = "", code: str = "", error: str = "")
         user = users_collection.find_one({"_id": ObjectId(user_id)}, {"is_active": 1})
         if user is None or not user.get("is_active", True):
             return _callback_result("expired")
-        client = workspace.load_client(_origin(request))
+        client = workspace.load_client(_origin(request), user_id)
         if (client.client_id, client.redirect_uri) != (pending["client_id"], pending["redirect_uri"]):
             return _callback_result("expired")
         credentials, email = workspace.exchange_code(client, code, pending["verifier"])

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tài khoản - Văn phòng số</title>
+    <script src="/static/js/global-prefs.js"></script>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/responsive.css?v=1">
+</head>
+<body class="login-page">
+    <aside class="login-brand-panel" aria-labelledby="brand-title">
+        <div class="brand-content">
+            <a class="brand-lockup" href="/login" aria-label="NexusOffice - Trang đăng nhập">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M4 20V7.5L12 3l8 4.5V20H4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                        <path d="M9 20v-6h6v6M8 9h.01M12 9h.01M16 9h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                    </svg>
+                </span>
+                <span>Nexus<span class="brand-lockup-accent">Office</span></span>
+            </a>
+            <span class="brand-eyebrow">KHÔNG GIAN LÀM VIỆC SỐ</span>
+            <h2 id="brand-title">Vận hành công việc<br>một cách thông minh.</h2>
+            <p>Quản lý tài liệu, công việc và cuộc họp trong một không gian làm việc tập trung.</p>
+            <ul class="brand-features">
+                <li><span aria-hidden="true">✓</span> Quản lý và tìm kiếm tài liệu</li>
+                <li><span aria-hidden="true">✓</span> Theo dõi công việc và phê duyệt</li>
+                <li><span aria-hidden="true">✓</span> Hỗ trợ AI cho quy trình văn phòng</li>
+            </ul>
+        </div>
+        <div class="brand-panel-footer">NEXUS OFFICE <span>·</span> WORKSPACE</div>
+    </aside>
+
+    <!-- Form Panel -->
+    <div class="login-form-panel">
+        <main class="login-container">
+            <div class="login-card">
+                <header class="login-header">
+                    <span class="login-logo" aria-hidden="true">🏢</span>
+                    <h1>Chào mừng trở lại</h1>
+                    <p>Đăng nhập để tiếp tục vào không gian làm việc.</p>
+                </header>
+
+                <div class="account-tabs" role="tablist" aria-label="Tài khoản">
+                    <button class="account-tab active" id="loginTab" type="button" role="tab"
+                            aria-selected="true" aria-controls="loginPanel">Đăng nhập</button>
+                    <button class="account-tab" id="registerTab" type="button" role="tab"
+                            aria-selected="false" aria-controls="registerPanel">Đăng ký</button>
+                </div>
+
+                <!-- LOGIN PANEL -->
+                <section id="loginPanel" class="account-panel" role="tabpanel" aria-labelledby="loginTab">
+                    <div class="method-tabs" role="tablist" aria-label="Phương thức đăng nhập">
+                        <button class="method-tab active" id="passwordTab" type="button" role="tab"
+                                aria-selected="true" aria-controls="passwordPanel">Mật khẩu</button>
+                    </div>
+
+                    <div id="passwordPanel" class="method-panel" role="tabpanel" aria-labelledby="passwordTab">
+                        <form id="loginForm" method="post" action="/api/auth/login" onsubmit="return submitLogin(event)">
+                            <div class="form-group">
+                                <label for="username">Số điện thoại hoặc Email</label>
+                                <input type="text" id="username" name="username"
+                                       placeholder="Nhập số điện thoại hoặc email"
+                                       autocomplete="username" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="password">Mật khẩu</label>
+                                <div class="password-wrapper">
+                                    <input type="password" id="password" name="password"
+                                           placeholder="Nhập mật khẩu" autocomplete="current-password" required>
+                                    <button type="button" class="password-toggle" onclick="togglePasswordVisibility(this)" aria-label="Hiện mật khẩu">👁</button>
+                                </div>
+                            </div>
+                            <button class="primary-button" type="submit" id="loginButton">ĐĂNG NHẬP</button>
+                            <p class="form-message" id="loginMessage" role="status" aria-live="polite"></p>
+                            <button type="button" class="demo-link" id="forgotPasswordButton">Quên mật khẩu?</button>
+                        </form>
+                    </div>
+
+                </section>
+
+                <!-- REGISTER PANEL -->
+                <section id="registerPanel" class="account-panel" role="tabpanel"
+                         aria-labelledby="registerTab" hidden>
+                    <form id="registerForm">
+                        <div class="form-group">
+                            <label for="fullName">Họ và tên</label>
+                            <input type="text" id="fullName" name="full_name"
+                                   placeholder="Nhập họ và tên" autocomplete="name" minlength="2" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="phone">Số điện thoại</label>
+                            <input type="tel" id="phone" name="phone" placeholder="Ví dụ: 0912345678"
+                                   autocomplete="tel" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="email">Email</label>
+                            <input type="email" id="email" name="email"
+                                   placeholder="name@example.com" autocomplete="email" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="position">Vị trí công việc</label>
+                            <select id="position" name="position" required>
+                                <option value="" selected disabled>Chọn vị trí công việc</option>
+                                <option value="Chủ tịch">Chủ tịch</option>
+                                <option value="Giám đốc">Giám đốc</option>
+                                <option value="Quản lý">Quản lý</option>
+                                <option value="Nhân viên">Nhân viên</option>
+                                <option value="Sinh viên thực tập">Sinh viên thực tập</option>
+                                <option value="Vị trí khác">Vị trí khác</option>
+                            </select>
+                        </div>
+                        <div class="form-group" id="otherPositionGroup" hidden>
+                            <label for="otherPosition">Vị trí khác</label>
+                            <input type="text" id="otherPosition" name="other_position"
+                                   placeholder="Nhập vị trí công việc">
+                        </div>
+                        <div class="form-group">
+                            <label for="company">Tên công ty</label>
+                            <input type="text" id="company" name="company"
+                                   placeholder="Nhập tên công ty" autocomplete="organization" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="registerPassword">Mật khẩu</label>
+                            <div class="password-wrapper">
+                                <input type="password" id="registerPassword" name="password"
+                                       placeholder="Tối thiểu 8 ký tự" minlength="8"
+                                       autocomplete="new-password" required>
+                                <button type="button" class="password-toggle" onclick="togglePasswordVisibility(this)" aria-label="Hiện mật khẩu">👁</button>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="confirmPassword">Xác nhận mật khẩu</label>
+                            <div class="password-wrapper">
+                                <input type="password" id="confirmPassword" name="confirm_password"
+                                       placeholder="Nhập lại mật khẩu" minlength="8"
+                                       autocomplete="new-password" required>
+                                <button type="button" class="password-toggle" onclick="togglePasswordVisibility(this)" aria-label="Hiện mật khẩu">👁</button>
+                            </div>
+                        </div>
+                        <button class="primary-button" type="submit" id="registerButton">TẠO TÀI KHOẢN</button>
+                        <p class="form-message" id="registerMessage" role="status" aria-live="polite"></p>
+                    </form>
+                </section>
+            </div>
+
+            <footer class="login-footer">
+                <a class="demo-link" href="/demo">Xem bản demo trên máy tính và điện thoại →</a>
+                © 2026 - Hệ thống Văn phòng số tích hợp trợ lý thông minh
+            </footer>
+        </main>
+    </div>
+
+    <script>
+        function togglePasswordVisibility(btn) {
+            const input = btn.previousElementSibling;
+            const isPassword = input.type === 'password';
+            input.type = isPassword ? 'text' : 'password';
+            btn.textContent = isPassword ? '🙈' : '👁';
+        }
+    </script>
+    <script src="/static/js/auth.js?v=4"></script>
+</body>
+</html>

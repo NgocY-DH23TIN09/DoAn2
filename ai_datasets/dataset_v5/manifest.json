@@ -1,0 +1,11 @@
+{
+  "train": {
+    "file": "train.csv",
+    "count": 2538
+  },
+  "test": {
+    "file": "test.csv",
+    "count": 635
+  },
+  "source": "synthetic"
+}

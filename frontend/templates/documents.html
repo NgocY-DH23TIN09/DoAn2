@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Văn Phòng Số — Kho Tài Liệu Thông Minh</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/static/css/theme.css">
+    <script src="/static/js/global-prefs.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        body { font-family: 'Inter', system-ui, sans-serif; }
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        .nav-link-active { color: #4f46e5; border-bottom: 2px solid #4f46e5; padding-bottom: 2px; font-weight: 600; }
+        .cat-btn.active { background: #eef2ff; color: #4f46e5; font-weight: 600; }
+        .hover-card { transition: all .15s ease; }
+        .hover-card:hover { background: #f8fafc; }
+        .document-viewer { margin: auto; width: min(calc(100% - 1.5rem), 72rem); height: min(90dvh, 66rem); max-width: none; max-height: none; overflow: hidden; }
+        .document-viewer[open] { display: flex; flex-direction: column; }
+        .document-viewer::backdrop { background: rgb(15 23 42 / .72); }
+        .document-viewer [hidden] { display: none !important; }
+        .document-viewer-pane { flex: 1; min-height: 0; overflow: auto; }
+        .document-viewer-frame { display: block; width: 100%; height: 100%; border: 0; }
+        .document-preview-mode[aria-pressed="true"] { background: #4338ca; border-color: #4338ca; color: white; }
+        .document-viewer button:focus-visible, .document-viewer-pane:focus-visible { outline: 2px solid #818cf8; outline-offset: -2px; }
+    </style>
+    <link rel="stylesheet" href="/static/css/responsive.css?v=1">
+</head>
+<body class="workspace-page bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+<script>
+    if (localStorage.getItem("ui_theme") === "dark") {
+        document.body.classList.add("dark-theme");
+    }
+</script>
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between sticky top-0 z-10 shadow-sm">
+        <div class="flex items-center gap-8">
+            <a href="/dashboard" class="flex items-center gap-2">
+                <span class="text-lg">🏢</span>
+                <span class="text-lg font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">NexusOffice</span>
+            </a>
+            <nav class="hidden md:flex gap-5 text-sm font-medium text-slate-500">
+                <a href="/dashboard" class="hover:text-indigo-600 transition">Tổng quan</a>
+                <a href="/documents" class="nav-link-active">Thư viện tài liệu</a>
+                <a href="/meetings" class="hover:text-indigo-600 transition">Phòng họp</a>
+                <a href="/tasks" class="hover:text-indigo-600 transition">Công việc</a>
+            </nav>
+        </div>
+        <div class="flex items-center gap-3">
+            <div class="relative">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                <input id="searchInput" type="text" placeholder="Tìm tên, loại tài liệu hoặc nội dung..." aria-label="Tìm theo tên, loại, nhóm, số hiệu hoặc nội dung tài liệu"
+                    class="w-64 md:w-80 pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+            </div>
+            <button id="addDocument" onclick="openUploadModal()" disabled
+                class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-5 py-2 rounded-xl shadow-sm hover:shadow-md transition-all disabled:opacity-50">
+                + Thêm tài liệu
+            </button>
+        </div>
+    </header>
+
+    <!-- Main 3-Column -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 p-6 max-w-7xl w-full mx-auto">
+
+        <!-- Left Sidebar -->
+        <aside class="lg:col-span-3 space-y-5">
+            <section class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm" aria-labelledby="storageTitle">
+                <h2 id="storageTitle" class="text-sm font-bold text-slate-800">Kho Google Drive</h2>
+                <p id="libraryStorageStatus" class="text-xs text-slate-600 mt-1" role="status">Đang kiểm tra kho lưu trữ…</p>
+                <button id="activateLibraryDrive" type="button" hidden class="mt-2 text-xs font-semibold text-indigo-700 hover:underline">Dùng Drive làm kho tài liệu</button>
+                <a id="connectLibraryGoogle" href="/google-workspace" hidden class="mt-2 text-xs font-semibold text-indigo-700 hover:underline">Kết nối Google</a>
+                <a id="openLibraryDrive" target="_blank" rel="noopener noreferrer" hidden class="mt-2 text-xs font-semibold text-indigo-700 hover:underline">Mở thư mục trên Drive</a>
+                <div>
+                    <button id="refreshDriveNames" type="button" class="mt-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50">
+                        Quét lại tệp từ Drive
+                    </button>
+                </div>
+                <p id="driveNameStatus" class="mt-1 text-xs text-slate-600 empty:hidden" role="status"></p>
+            </section>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h2 class="text-xs font-bold uppercase tracking-widest text-slate-400 mb-3">Danh mục lưu trữ</h2>
+                <ul class="space-y-1" id="categoryFilterList">
+                    <li><button type="button" class="cat-btn active w-full text-left px-3 py-2 rounded-lg text-sm">Tất cả tài liệu</button></li>
+                </ul>
+            </div>
+
+            <!-- AI Q&A -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="flex items-center gap-2 mb-1">
+                    <span class="text-base">🤖</span>
+                    <h2 class="text-sm font-bold text-slate-800">Trợ lý hỏi đáp kho tài liệu</h2>
+                </div>
+                <p class="text-xs text-slate-500 mb-3">Trả lời dựa trên nội dung tài liệu hiện có và trích dẫn nguồn.</p>
+                <textarea id="chatQuestion" rows="3" placeholder="Ví dụ: Tóm tắt quy định về chuẩn hóa dữ liệu..."
+                    class="w-full text-sm p-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 mb-2 resize-none"></textarea>
+                <label class="flex items-center gap-2 text-xs text-slate-600 mb-3">
+                    <input id="askSelectedDocument" type="checkbox" disabled class="accent-indigo-600">
+                    Chỉ hỏi tài liệu đang chọn
+                </label>
+                <button onclick="askAssistant()" id="btnAskAI"
+                    class="w-full bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold py-2.5 rounded-xl transition">
+                    Hỏi trợ lý AI
+                </button>
+                <div id="chatResponseBox" class="hidden mt-3 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-2">
+                    <p id="chatAnswerText" class="text-slate-700 leading-relaxed"></p>
+                    <div id="chatSourcesList" class="border-t border-slate-200 pt-2 text-slate-500"></div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Center: Document List -->
+        <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+            <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="font-bold text-slate-800">Danh sách tài liệu (<span id="docCount">0</span>)</h2>
+                <select id="statusFilter" onchange="loadDocuments()" class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-indigo-500 outline-none">
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="pending">Chờ duyệt</option>
+                    <option value="approved">Đã duyệt</option>
+                    <option value="rejected">Từ chối</option>
+                </select>
+            </div>
+            <div id="documentList" class="divide-y divide-slate-100 overflow-y-auto max-h-[75vh]">
+                <p class="p-6 text-sm text-slate-400 text-center">Đang tải danh sách tài liệu...</p>
+            </div>
+        </section>
+
+        <!-- Right: Detail Panel -->
+        <section class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col">
+            <div id="emptyDetailState" class="my-auto text-center text-slate-400 text-sm py-12">
+                <span class="text-4xl block mb-3">📂</span>
+                Chọn một tài liệu bên trái để xem chi tiết, tóm tắt AI hoặc duyệt tên đề xuất.
+            </div>
+
+            <div id="detailPanel" class="hidden space-y-4">
+                <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                        <span id="detailBadge" class="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 mb-1">Chờ duyệt</span>
+                        <h3 id="detailTitle" class="font-bold text-slate-900 text-base break-words">Tên tài liệu</h3>
+                        <p id="detailMeta" class="text-xs text-slate-500 mt-0.5">Danh mục: --</p>
+                        <p id="detailStorage" class="text-xs text-slate-600 mt-1 break-all" hidden></p>
+                        <p id="detailExtraction" class="text-xs text-slate-600 mt-1" hidden></p>
+                        <button id="btnViewDocument" type="button" hidden
+                            class="mt-3 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500">
+                            Xem tài liệu
+                        </button>
+                        <button id="btnDeleteDocument" type="button" hidden
+                            class="mt-3 ml-2 rounded-lg border border-rose-300 px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50">
+                            Xóa tài liệu
+                        </button>
+                        <p id="deleteDocumentPermissionHint" class="mt-1 text-xs text-slate-500" hidden></p>
+                        <p id="deleteDocumentStatus" class="mt-1 text-xs text-slate-600 empty:hidden" role="status"></p>
+                    </div>
+                </div>
+
+                <div class="bg-indigo-50/60 border border-indigo-100 rounded-xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span id="proposalHeading" class="text-xs font-bold text-indigo-900">🤖 Đề xuất chuẩn hóa từ AI</span>
+                        <button onclick="analyzeCurrentDocument()" id="btnAnalyze"
+                            class="text-xs bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-100 px-3 py-1 rounded-lg font-medium transition">
+                            Phân tích lại
+                        </button>
+                    </div>
+                    <div>
+                        <label id="proposalTitleLabel" for="proposedTitleInput" class="block text-[11px] text-slate-500 mb-1">Tên tệp chuẩn đề xuất</label>
+                        <input id="proposedTitleInput" type="text" class="w-full text-xs p-2 bg-white border border-slate-200 rounded-lg">
+                    </div>
+                    <div>
+                        <label id="proposalCategoryLabel" for="proposedCategoryInput" class="block text-[11px] text-slate-500 mb-1">Thư mục phân loại</label>
+                        <input id="proposedCategoryInput" type="text" class="w-full text-xs p-2 bg-white border border-slate-200 rounded-lg">
+                    </div>
+                    <div id="evidenceBox" class="text-[11px] text-slate-600 bg-white p-2.5 rounded-lg border border-slate-200">
+                        <strong class="text-slate-700">Căn cứ trích xuất:</strong> <span id="evidenceQuote">Chưa có dữ liệu</span>
+                    </div>
+                    <button onclick="reanalyzeStoredDocument()" id="btnReanalyzeDrive" type="button" hidden
+                        class="w-full border border-indigo-200 bg-white text-indigo-700 text-xs font-semibold py-2.5 rounded-lg transition hover:bg-indigo-100 disabled:opacity-50">
+                        Đọc lại tệp trên Drive
+                    </button>
+                    <p id="reanalyzeStatus" class="text-[11px] text-slate-600" role="status"></p>
+                    <button id="btnApproveProposal" onclick="approveProposal()" type="button" hidden disabled
+                        class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2.5 rounded-lg transition disabled:opacity-50">
+                        Duyệt và lưu thông tin
+                    </button>
+                    <p id="proposalActionStatus" class="text-xs text-slate-600 empty:hidden" role="status"></p>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Tóm tắt nội dung</h4>
+                        <button onclick="summarizeCurrentDocument()" id="btnSummarize"
+                            class="text-xs text-indigo-600 hover:underline font-medium">
+                            Tạo tóm tắt AI
+                        </button>
+                    </div>
+                    <div id="summaryContent" class="text-xs text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200 leading-relaxed min-h-[100px] whitespace-pre-line">
+                        Nhấn "Tạo tóm tắt AI" để hệ thống tóm tắt nội dung văn bản này.
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <dialog id="documentViewer" class="document-viewer rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-2xl" aria-labelledby="documentViewerTitle">
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 p-4 sm:px-5">
+            <h2 id="documentViewerTitle" class="min-w-0 flex-1 basis-60 text-base font-bold [overflow-wrap:anywhere]"></h2>
+            <div class="flex flex-wrap gap-2">
+                <button id="documentViewerDownload" type="button" class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-100">Tải bản gốc</button>
+                <form method="dialog">
+                    <button type="submit" autofocus class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Đóng</button>
+                </form>
+            </div>
+        </div>
+        <div id="documentViewerModes" class="flex flex-wrap gap-2 border-b border-slate-200 px-4 py-2 sm:px-5" role="group" aria-label="Chế độ xem tài liệu">
+            <button id="documentViewerOriginalButton" type="button" aria-pressed="false" aria-controls="documentViewerOriginal" class="document-preview-mode rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium">Bản gốc</button>
+            <button id="documentViewerTextButton" type="button" aria-pressed="false" aria-controls="documentViewerText" class="document-preview-mode rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium">Nội dung trích xuất</button>
+        </div>
+        <div id="documentViewerOriginal" class="document-viewer-pane bg-slate-50" role="region" tabindex="0" aria-label="Xem trước tài liệu" hidden>
+            <p id="documentViewerStatus" role="status" class="p-5 text-sm text-slate-600"></p>
+            <div id="documentViewerMedia" class="h-full" hidden></div>
+        </div>
+        <div id="documentViewerText" class="document-viewer-pane bg-slate-50" role="region" tabindex="0" aria-label="Nội dung trích xuất" hidden>
+            <p id="documentViewerExtracted" class="mx-auto max-w-4xl whitespace-pre-wrap p-5 text-sm leading-7 [overflow-wrap:anywhere] sm:px-8"></p>
+        </div>
+    </dialog>
+
+    <!-- Upload Modal -->
+    <div id="uploadModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div class="flex justify-between items-center">
+                <h3 class="font-bold text-slate-800 text-lg">📤 Hộp tiếp nhận tài liệu</h3>
+                <button onclick="closeUploadModal()" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+            </div>
+            <p class="text-xs text-slate-500">NexusOffice đọc tệp, đặt tên nhóm theo nội dung và tạo thư mục trên Google Drive khi cần. Hỗ trợ PDF, DOCX, TXT, MD, CSV và ảnh JPG/PNG, tối đa 10 MB mỗi tệp.</p>
+            <label id="uploadDropzone" for="fileInput" class="block cursor-pointer rounded-xl border-2 border-dashed border-indigo-200 px-4 py-5 text-center text-sm font-medium text-indigo-700">
+                Kéo thả tệp vào đây hoặc bấm để chọn
+            </label>
+            <input id="fileInput" type="file" accept=".pdf,.docx,.txt,.md,.csv,.jpg,.jpeg,.png" multiple class="block w-full text-sm text-slate-500 file:mr-4 file:py-2.5 file:px-5 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 file:transition">
+            <div id="uploadStatus" class="text-xs text-slate-600" role="status"></div>
+            <div id="uploadConfirmation" class="hidden space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                <p class="text-xs font-semibold text-amber-900">AI chưa chắc chắn. Hãy kiểm tra và xác nhận các thông tin sau:</p>
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="text-xs text-slate-600">Số thứ tự
+                        <input id="confirmSequenceNumber" readonly class="mt-1 w-full rounded-lg border border-slate-200 bg-slate-100 px-2 py-1.5 text-sm">
+                    </label>
+                    <label class="text-xs text-slate-600">Số hiệu
+                        <input id="confirmDocumentNumber" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm">
+                    </label>
+                    <label class="text-xs text-slate-600">Loại văn bản
+                        <input id="confirmDocumentType" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm">
+                    </label>
+                    <label class="text-xs text-slate-600">Đơn vị ban hành
+                        <input id="confirmIssuingUnit" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm">
+                    </label>
+                </div>
+                <label class="block text-xs text-slate-600">Tên tài liệu
+                    <input id="confirmDocumentTitle" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm">
+                </label>
+                <p id="confirmProposedName" class="break-all text-[11px] text-slate-600"></p>
+            </div>
+            <ul id="uploadResults" class="text-xs text-slate-600 space-y-2 max-h-40 overflow-auto break-all"></ul>
+            <div class="flex justify-end gap-3 pt-2">
+                <button onclick="closeUploadModal()" class="px-5 py-2 text-sm border border-slate-200 rounded-xl hover:bg-slate-50 transition">Hủy</button>
+                <button onclick="uploadFiles()" id="btnConfirmUpload" class="px-5 py-2 text-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold shadow-sm transition">Tải lên</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/document-download.js"></script>
+    <script src="/static/js/document-viewer.js?v=2"></script>
+    <script src="/static/js/documents.js?v=13"></script>
+</body>
+</html>

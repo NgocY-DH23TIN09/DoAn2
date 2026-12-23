@@ -1,0 +1,27 @@
+{
+  "classification": {
+    "dataset": "dataset_v5",
+    "train": "dataset_v5/train.csv",
+    "test": "dataset_v5/test.csv",
+    "text_column": "text",
+    "label_column": "label"
+  },
+  "naming": {
+    "dataset": "dataset_naming_v2",
+    "file": "dataset_naming_v2/naming.jsonl",
+    "text_column": "text",
+    "target_columns": [
+      "sequence_number",
+      "document_number",
+      "document_type_code",
+      "issuing_unit",
+      "document_title"
+    ]
+  },
+  "reference_corpus": {
+    "dataset": "vi_documents_v2",
+    "file": "vi_documents_v2/documents.jsonl",
+    "used_by": ["none"],
+    "note": "Reference/corpus only; do not mix with classification or naming training files."
+  }
+}

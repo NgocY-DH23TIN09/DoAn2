@@ -1,0 +1,6 @@
+{
+  "file": "documents.jsonl",
+  "count": 16000,
+  "source": "synthetic_vbpl_style",
+  "usage": "reference/corpus; not mixed into dataset_v5 or dataset_naming_v2"
+}

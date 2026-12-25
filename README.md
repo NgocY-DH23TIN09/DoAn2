@@ -49,7 +49,7 @@ Sau đăng nhập:
 DEMO_RESET_PASSWORDS=true
 ```
 
-Seed sẽ đặt lại mật khẩu Admin theo `ADMIN_INITIAL_PASSWORD` (nếu chưa đặt trong môi trường phát triển thì dùng `Admin@123`) và đặt lại mật khẩu Manager theo `MANAGER_INITIAL_PASSWORD` (mặc định `Manager@123`). Có thể đổi tên Manager bằng `MANAGER_USERNAME`, mặc định là `manager`.
+Seed sẽ đặt lại mật khẩu Admin theo `ADMIN_INITIAL_PASSWORD` (nếu chưa đặt trong môi trường phát triển thì dùng `Admin@1234567`) và đặt lại mật khẩu Manager theo `MANAGER_INITIAL_PASSWORD` (mặc định `Manager@123`). Có thể đổi tên Manager bằng `MANAGER_USERNAME`, mặc định là `manager`.
 
 Sau buổi demo, nên đặt `DEMO_RESET_PASSWORDS=false` hoặc xóa biến này và đổi mật khẩu tài khoản quản trị. Không đưa mật khẩu thực hoặc tài khoản Admin không cần thiết cho người trình diễn.
 
@@ -154,5 +154,5 @@ NexusOffice dùng OCR cho các trang PDF thiếu lớp chữ, tối đa 20 trang
 - `tests/`: kiểm thử API và trợ lý AI.
   ## DEMO
   - Link demo: https://doan2s.onrender.com
-  - Tài khoản trình diễn: liên hệ người quản trị để được cấp thông tin đăng nhập. Không công bố mật khẩu trong kho mã nguồn.
-  
+  - Tài khoản Quản trị viên:admin/Admin@12345678
+  - Tài khoản quản lý: manager/ Manager@123

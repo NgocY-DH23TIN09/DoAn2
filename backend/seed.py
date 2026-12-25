@@ -31,6 +31,16 @@ def seed_data() -> None:
             "company": "Văn phòng số",
             "department": "Ban điều hành",
         })
+    if os.getenv("DEMO_RESET_PASSWORDS", "").strip().lower() in {"1", "true", "yes"}:
+        users_collection.update_one(
+            {"username": "admin"},
+            {"$set": {"password_hash": hash_password(initial_password or "Admin@123")}},
+        )
+        users_collection.update_one(
+            {"username": manager_username},
+            {"$set": {"password_hash": hash_password(manager_password)}},
+        )
+        logger.info("Demo account passwords reset.")
     if admin_user and not (production and default_password_in_use):
         return
     if production and (

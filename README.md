@@ -27,6 +27,32 @@ Mở `http://127.0.0.1:8000`. Giao diện đăng nhập ở `/login`; các API q
 
 Khi triển khai trên Render, vào service → **Environment**, đặt `APP_ENV=production` và `ADMIN_INITIAL_PASSWORD` như trên. Đưa phiên bản code mới lên nhánh triển khai rồi chọn **Save, rebuild, and deploy** để áp dụng. Chỉnh `.env` trên máy cá nhân không tự cập nhật biến môi trường của Render. Sau khi chuyển đổi mật khẩu mẫu thành công, đăng nhập bằng `admin` và mật khẩu đã cấu hình; có thể gỡ `ADMIN_INITIAL_PASSWORD` nếu không cần khởi tạo admin nữa.
 
+## Tài khoản demo để thầy cô/giảng viên kiểm thử
+
+Các tài khoản dưới đây dùng cho buổi demo cục bộ khi dữ liệu seed đã được áp dụng:
+
+| Vai trò | Tên đăng nhập | Mật khẩu demo | Phạm vi sử dụng |
+| --- | --- | --- | --- |
+| Admin | `admin` | `Admin@123` | Quản trị tài khoản và phân quyền; không sử dụng chức năng nghiệp vụ |
+| Manager | `manager` | `Manager@123` | Sử dụng toàn bộ chức năng nghiệp vụ và cấp quyền cho Employee |
+| Employee | Do Admin/Manager tạo trong mục Quản lý nhân viên | Mật khẩu do người tạo tài khoản thiết lập | Chỉ sử dụng các chức năng Manager đã cấp |
+
+Sau đăng nhập:
+
+- Admin được điều hướng đến khu vực quản trị tài khoản/phân quyền và không truy cập các API nghiệp vụ.
+- Manager được điều hướng đến giao diện quản lý nghiệp vụ.
+- Employee chỉ nhìn thấy và sử dụng các chức năng đã được cấp.
+
+Để đảm bảo mật khẩu demo được đặt lại khi khởi động (chỉ nên dùng môi trường demo), có thể cấu hình:
+
+```dotenv
+DEMO_RESET_PASSWORDS=true
+```
+
+Seed sẽ đặt lại mật khẩu Admin theo `ADMIN_INITIAL_PASSWORD` (nếu chưa đặt trong môi trường phát triển thì dùng `Admin@123`) và đặt lại mật khẩu Manager theo `MANAGER_INITIAL_PASSWORD` (mặc định `Manager@123`). Có thể đổi tên Manager bằng `MANAGER_USERNAME`, mặc định là `manager`.
+
+Sau buổi demo, nên đặt `DEMO_RESET_PASSWORDS=false` hoặc xóa biến này và đổi mật khẩu tài khoản quản trị. Không đưa mật khẩu thực hoặc tài khoản Admin không cần thiết cho người trình diễn.
+
 ## Chức năng chính
 
 - Đăng ký, đăng nhập JWT và phân quyền duyệt văn bản.

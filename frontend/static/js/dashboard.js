@@ -19,14 +19,36 @@ const canReview = () => ["admin", "manager"].includes(dashboardUser?.role);
 
 function configureDashboard(user) {
     dashboardUser = user;
+    if (user.role === "admin") {
+        document.querySelectorAll("[data-module], [data-assistant]").forEach(element => {
+            element.hidden = true;
+        });
+        document.querySelectorAll("[data-module]").forEach(element => {
+            if (element.dataset.module.split(" ").includes("employees")) element.hidden = false;
+        });
+        document.querySelectorAll("#sidebar-menu > *").forEach(element => {
+            const isEmployeeNav = element.dataset.module?.split(" ").includes("employees");
+            const isSettingsNav = element.textContent?.includes("Cài đặt & Phân quyền");
+            element.hidden = !(isEmployeeNav || isSettingsNav);
+        });
+        document.getElementById("createEmployeeForm").hidden = false;
+        document.getElementById("systemSettingsPanel").hidden = false;
+        const adminNotice = document.getElementById("adminRoleNotice");
+        if (adminNotice) adminNotice.hidden = false;
+        setTimeout(() => {
+            if (typeof switchTab === "function") switchTab("employees");
+            if (typeof loadEmployees === "function") loadEmployees();
+        }, 0);
+        return;
+    }
     document.querySelectorAll("[data-module]").forEach(element => {
         element.hidden = !element.dataset.module.split(" ").some(canAccess);
     });
     for (const option of document.getElementById("empRole").options) {
-        option.disabled = user.role !== "admin" && option.value !== "employee";
+        option.disabled = user.role === "manager" ? option.value !== "employee" : false;
     }
     document.getElementById("createEmployeeForm").hidden = !canReview();
-    document.getElementById("systemSettingsPanel").hidden = user.role !== "admin";
+    document.getElementById("systemSettingsPanel").hidden = !["admin", "manager"].includes(user.role);
     document.querySelectorAll("[data-assistant]").forEach(element => {
         element.hidden = !canAccess("assistant") || !canAccess("documents");
     });
@@ -726,7 +748,15 @@ async function loadSettings() {
     const langSelect = document.getElementById("cfgLanguage");
     if (langSelect) langSelect.value = currentLang;
 
-    if (dashboardUser?.role !== "admin") return;
+    if (!["admin", "manager"].includes(dashboardUser?.role)) return;
+    if (dashboardUser.role === "manager") {
+        ["cfgOrgName", "cfgAiAuto", "cfgTwoStep", "permissionMatrix", "saveSystemSettings"].forEach(id => {
+            const element = document.getElementById(id);
+            if (element) element.hidden = true;
+        });
+        await loadUserPermissions();
+        return;
+    }
     const status = document.getElementById("settingsStatus");
     const saveButton = document.getElementById("saveSystemSettings");
     saveButton.disabled = true;
@@ -737,6 +767,7 @@ async function loadSettings() {
         document.getElementById("cfgAiAuto").checked = Boolean(cfg.ai_auto_summarize);
         document.getElementById("cfgTwoStep").checked = Boolean(cfg.require_two_step_approval);
         renderPermissionMatrix(cfg.permissions);
+        await loadUserPermissions();
         status.textContent = "";
         saveButton.disabled = false;
     } catch (error) {
@@ -744,10 +775,51 @@ async function loadSettings() {
     }
 }
 
+async function loadUserPermissions() {
+    const container = document.getElementById("userPermissions");
+    if (!container) return;
+    const response = await fetch("/api/v1/settings/permissions/users", { headers: getAuthHeaders() });
+    const users = await requireSuccessfulResponse(response, "Không tải được danh sách phân quyền.");
+    const modules = {
+        employees: "Nhân sự", documents: "Văn bản", tasks: "Công việc", meetings: "Cuộc họp",
+        document_archive: "Lưu trữ tài liệu", assistant: "Trợ lý AI", reports: "Báo cáo thống kê"
+    };
+    const actions = ["view", "add", "edit", "delete"];
+    container.innerHTML = users.map(user => {
+        if (user.role === "admin") return "";
+        const permissions = user.permissions || {};
+        return `<div class="border rounded p-3 mb-3">
+            <strong>${escapeHtml(user.full_name)}</strong> <span class="text-xs text-slate-500">${escapeHtml(user.email)}</span>
+            ${Object.entries(modules).map(([module, label]) =>
+                `<div class="grid grid-cols-[140px_repeat(4,1fr)] gap-2 items-center text-xs mt-1">
+                    <span>${label}</span>${actions.map(action =>
+                        `<label><input type="checkbox" data-user="${user.id}" data-module="${module}" data-action="${action}"
+                        ${permissions[module]?.includes(action) ? "checked" : ""}> ${action}</label>`
+                    ).join("")}</div>`
+            ).join("")}
+            ${user.role !== "admin" ? `<button type="button" class="mt-2 text-xs text-indigo-700" onclick="saveUserPermissions('${user.id}')">Lưu quyền tài khoản</button>` : ""}
+        </div>`;
+    }).join("");
+}
+
+async function saveUserPermissions(userId) {
+    const permissions = {};
+    for (const input of document.querySelectorAll(`[data-user="${userId}"][data-action]:checked`)) {
+        permissions[input.dataset.module] ||= [];
+        permissions[input.dataset.module].push(input.dataset.action);
+    }
+    const response = await fetch(`/api/v1/settings/permissions/users/${userId}`, {
+        method: "PUT", headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ permissions })
+    });
+    const data = await requireSuccessfulResponse(response, "Không lưu được quyền tài khoản.");
+    document.getElementById("settingsStatus").textContent = data.message;
+}
+
 function renderPermissionMatrix(permissions) {
     const labels = {
-        tasks: "Công việc", documents: "Tài liệu", schedules: "Lịch", meetings: "Cuộc họp",
-        approvals: "Trình ký", employees: "Nhân sự", reports: "Báo cáo", assistant: "Trợ lý AI"
+        employees: "Nhân sự", documents: "Văn bản", tasks: "Công việc", meetings: "Cuộc họp",
+        document_archive: "Lưu trữ tài liệu", assistant: "Trợ lý AI", reports: "Báo cáo thống kê"
     };
     document.getElementById("permissionMatrix").innerHTML = `
         <table class="w-full text-sm">
@@ -792,9 +864,9 @@ async function saveSettings() {
     status.textContent = "Đang lưu cài đặt…";
     const permissions = {};
     for (const role of ["manager", "employee"]) {
-        permissions[role] = ["dashboard", ...Array.from(
+        permissions[role] = Array.from(
             document.querySelectorAll(`#permissionMatrix input[data-role="${role}"]:checked`), input => input.value
-        )];
+        );
     }
     try {
         const res = await fetch("/api/v1/settings/", {

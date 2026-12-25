@@ -125,6 +125,10 @@
         </header>
 
         <main class="flex-1 overflow-y-auto p-6">
+            <div id="adminRoleNotice" hidden class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900">
+                <p class="font-semibold">Để sử dụng các chức năng nghiệp vụ của NexusOffice, vui lòng đăng nhập bằng tài khoản Quản lý.</p>
+                <a href="/login" class="inline-block mt-3 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Chuyển đến trang đăng nhập Quản lý</a>
+            </div>
             <!-- 1. TAB TỔNG QUAN (DASHBOARD) -->
             <div id="tab-dashboard" class="tab-content space-y-6">
                 <div class="bg-gradient-to-r from-indigo-50 via-purple-50 to-indigo-50 border border-indigo-100 rounded-2xl p-6 shadow-sm">
@@ -521,6 +525,7 @@
                             <label for="cfgTwoStep" class="text-sm" data-i18n="two_step_label">Bật trình ký duyệt hai cấp</label>
                         </div>
                         <div id="permissionMatrix" class="table-scroll"></div>
+                        <div id="userPermissions" class="table-scroll"></div>
                         <button type="button" onclick="loadAuditLogs()" class="text-sm text-indigo-700 hover:underline">Xem nhật ký thao tác</button>
                         <div id="auditLogList" class="max-h-48 overflow-y-auto text-xs space-y-1"></div>
                         <p id="settingsStatus" role="status" class="text-xs text-slate-600"></p>

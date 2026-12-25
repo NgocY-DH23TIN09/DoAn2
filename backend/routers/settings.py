@@ -4,9 +4,10 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.database import audit_logs_collection, settings_collection
-from backend.permissions import DEFAULT_PERMISSIONS, MODULES, system_config
+from backend.database import audit_logs_collection, settings_collection, users_collection
+from backend.permissions import ACTIONS, DEFAULT_PERMISSIONS, MODULES, system_config
 from backend.routers.auth import get_current_user, require_roles
+from bson import ObjectId
 
 router = APIRouter(
     prefix="/api/v1/settings",
@@ -23,16 +24,31 @@ class SystemSettingsPayload(BaseModel):
     permissions: dict[str, list[str]] | None = None
 
 
+class UserPermissionsPayload(BaseModel):
+    permissions: dict[str, list[str]]
+
+
 @router.get("/", dependencies=[Depends(require_roles("admin"))])
 def get_system_settings():
     config = system_config()
-    configured_permissions = {**DEFAULT_PERMISSIONS, **(config.get("permissions") or {})}
-    permissions = {
-        role: [module for module in modules if module in MODULES]
-        for role, modules in configured_permissions.items()
-        if isinstance(modules, list)
-    }
-    permissions["admin"] = list(MODULES)
+    configured_permissions = config.get("permissions") or {}
+    permissions = {}
+    for role in ("admin", "manager", "employee"):
+        configured = configured_permissions.get(role)
+        if isinstance(configured, dict):
+            permissions[role] = [
+                module for module in MODULES
+                if isinstance(configured.get(module), list) and configured[module]
+            ]
+        elif isinstance(configured, list):
+            permissions[role] = [module for module in configured if module in MODULES]
+        else:
+            permissions[role] = [
+                module for module, actions in DEFAULT_PERMISSIONS.get(role, {}).items()
+                if actions
+            ]
+    permissions["admin"] = []
+    permissions["manager"] = list(MODULES)
     return {
         **SystemSettingsPayload().model_dump(),
         **config,
@@ -76,3 +92,49 @@ def list_audit_logs(limit: int = 100, entity_type: str | None = None):
             item["created_at"] = item["created_at"].isoformat()
         items.append(item)
     return items
+
+
+@router.get("/permissions/users", dependencies=[Depends(require_roles("admin", "manager"))])
+def list_user_permissions():
+    users = []
+    for user in users_collection.find({}, {"password_hash": 0}).sort("full_name", 1):
+        users.append({
+            "id": str(user["_id"]),
+            "full_name": user.get("full_name", ""),
+            "email": user.get("email", ""),
+            "role": user.get("role", "employee"),
+            "permissions": user.get("permissions"),
+        })
+    return users
+
+
+@router.put("/permissions/users/{user_id}", dependencies=[Depends(require_roles("admin", "manager"))])
+def update_user_permissions(
+    user_id: str,
+    payload: UserPermissionsPayload,
+    current_user: dict = Depends(get_current_user),
+):
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=422, detail="Mã tài khoản không hợp lệ.")
+    target = users_collection.find_one({"_id": ObjectId(user_id)})
+    if target is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản.")
+    if target.get("role") in {"admin", "manager"}:
+        raise HTTPException(status_code=403, detail="Chỉ phân quyền cho tài khoản nhân viên.")
+    if target.get("role") == "admin":
+        raise HTTPException(status_code=403, detail="Không thể thay đổi quyền nghiệp vụ của tài khoản Admin.")
+
+    permissions = {}
+    for module, actions in payload.permissions.items():
+        if module not in MODULES:
+            raise HTTPException(status_code=422, detail=f"Chức năng không hợp lệ: {module}")
+        unknown = set(actions) - set(ACTIONS)
+        if unknown:
+            raise HTTPException(status_code=422, detail="Loại quyền không hợp lệ.")
+        permissions[module] = list(dict.fromkeys(actions))
+
+    users_collection.update_one(
+        {"_id": ObjectId(user_id)},
+        {"$set": {"permissions": permissions, "permissions_updated_at": datetime.now(timezone.utc)}},
+    )
+    return {"message": "Đã cập nhật quyền tài khoản.", "permissions": permissions}

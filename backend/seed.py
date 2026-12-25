@@ -10,12 +10,27 @@ logger = logging.getLogger(__name__)
 
 
 def seed_data() -> None:
+    users_collection.update_many({"role": "super_admin"}, {"$set": {"role": "admin"}})
     admin_user = users_collection.find_one({"username": "admin"})
     production = os.getenv("APP_ENV", "development").strip().lower() == "production"
     initial_password = os.getenv("ADMIN_INITIAL_PASSWORD", "").strip()
     default_password_in_use = bool(
         admin_user and verify_password("Admin@123", admin_user["password_hash"])
     )
+    manager_username = os.getenv("MANAGER_USERNAME", "manager").strip() or "manager"
+    manager_password = os.getenv("MANAGER_INITIAL_PASSWORD", "Manager@123").strip()
+    if users_collection.find_one({"username": manager_username}) is None:
+        users_collection.insert_one({
+            "username": manager_username,
+            "email": os.getenv("MANAGER_EMAIL", f"{manager_username}@vanphongso.vn").strip(),
+            "full_name": "Quản lý NexusOffice",
+            "password_hash": hash_password(manager_password),
+            "role": "manager",
+            "phone": os.getenv("MANAGER_PHONE"),
+            "position": "Quản lý",
+            "company": "Văn phòng số",
+            "department": "Ban điều hành",
+        })
     if admin_user and not (production and default_password_in_use):
         return
     if production and (

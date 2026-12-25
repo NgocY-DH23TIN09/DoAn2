@@ -18,7 +18,7 @@ from backend.database import (
     password_reset_tokens_collection,
     users_collection,
 )
-from backend.permissions import modules_for
+from backend.permissions import has_permission, modules_for
 from backend.schemas.auth import LoginRequest, ProfileResponse, RegisterRequest, TokenResponse, UserResponse
 from backend.security import (
     create_access_token,
@@ -154,7 +154,8 @@ def get_current_user(
 
 def require_roles(*allowed_roles: str):
     def role_checker(current_user: dict = Depends(get_current_user)):
-        if current_user.get("role") not in allowed_roles:
+        role = current_user.get("role")
+        if role not in allowed_roles:
             raise HTTPException(
                 status_code=403,
                 detail="Bạn không có quyền thực hiện thao tác này.",
@@ -166,8 +167,17 @@ def require_roles(*allowed_roles: str):
 
 def require_module(module: str):
     def permission_checker(current_user: dict = Depends(get_current_user)):
-        if module not in modules_for(current_user.get("role", "")):
+        if module not in modules_for(current_user.get("role", ""), current_user):
             raise HTTPException(status_code=403, detail="Bạn không có quyền truy cập phân hệ này.")
+        return current_user
+
+    return permission_checker
+
+
+def require_action(module: str, action: str):
+    def permission_checker(current_user: dict = Depends(get_current_user)):
+        if not has_permission(current_user, module, action):
+            raise HTTPException(status_code=403, detail="Bạn không có quyền thực hiện thao tác này.")
         return current_user
 
     return permission_checker
@@ -313,4 +323,4 @@ def reset_password(payload: ResetPasswordByTokenRequest):
 
 @router.get("/me", response_model=ProfileResponse)
 def get_my_profile(current_user: dict = Depends(get_current_user)):
-    return {**_user_response(current_user), "permissions": modules_for(current_user.get("role", ""))}
+    return {**_user_response(current_user), "permissions": modules_for(current_user.get("role", ""), current_user)}

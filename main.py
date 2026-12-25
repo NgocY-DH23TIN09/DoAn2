@@ -8,8 +8,11 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pymongo.errors import PyMongoError
+import jwt
+from bson import ObjectId
 
-from backend.database import MONGODB_DATABASE, db, ensure_database_schema
+from backend.database import MONGODB_DATABASE, db, ensure_database_schema, users_collection
+from backend.permissions import has_permission
 from backend.routers import (
     approvals,
     assistant,
@@ -64,6 +67,53 @@ async def disable_document_asset_cache(request: Request, call_next):
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
     return response
+
+
+@app.middleware("http")
+async def enforce_api_permissions(request: Request, call_next):
+    path = request.url.path
+    if request.method == "OPTIONS" or not path.startswith("/api/"):
+        return await call_next(request)
+    if path.startswith("/api/auth/") or path.startswith("/api/v1/oauth") or path.startswith("/api/oauth") or path == "/api/health":
+        return await call_next(request)
+
+    module = None
+    if path.startswith("/api/v1/employees"):
+        module = "employees"
+    elif path.startswith("/api/v1/reports") or path.startswith("/api/reports"):
+        module = "reports"
+    elif path.startswith("/api/v1/assistant") or path.startswith("/api/assistant"):
+        module = "assistant"
+    elif path.startswith("/api/v1/tasks") or path.startswith("/api/tasks") or path.startswith("/api/v1/schedules") or path.startswith("/api/v1/approvals"):
+        module = "tasks"
+    elif path.startswith("/api/v1/meetings") or path.startswith("/api/meetings"):
+        module = "meetings"
+    elif "/documents/storage" in path or path.startswith("/api/v1/google") or path.startswith("/api/google"):
+        module = "document_archive"
+    elif "/documents" in path:
+        module = "documents"
+
+    if module:
+        authorization = request.headers.get("authorization", "")
+        if authorization.lower().startswith("bearer ") and len(authorization.split(" ", 1)[1]) > 0:
+            try:
+                payload = jwt.decode(
+                    authorization.split(" ", 1)[1],
+                    get_secret_key(),
+                    algorithms=[get_algorithm()],
+                )
+                user_id = payload.get("sub")
+                user = users_collection.find_one({"_id": ObjectId(user_id)}) if isinstance(user_id, str) and ObjectId.is_valid(user_id) else None
+            except (jwt.InvalidTokenError, TypeError, ValueError):
+                user = None
+            action = {"GET": "view", "POST": "add", "PUT": "edit", "PATCH": "edit", "DELETE": "delete"}.get(request.method)
+            if user is not None and user.get("role") == "admin":
+                if module == "employees" or path.startswith("/api/v1/settings"):
+                    return await call_next(request)
+                return JSONResponse(status_code=403, content={"detail": "Tài khoản Admin chỉ được quản trị tài khoản và phân quyền."})
+            if user is not None and action and not has_permission(user, module, action):
+                return JSONResponse(status_code=403, content={"detail": "Bạn không có quyền thực hiện thao tác này."})
+    return await call_next(request)
 
 # Đăng ký toàn bộ router của hệ thống
 app.include_router(assistant.router)

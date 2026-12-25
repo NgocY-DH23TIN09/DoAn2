@@ -9,14 +9,14 @@ from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 
 from backend.database import auth_sessions_collection, departments_collection, users_collection
-from backend.routers.auth import require_module, require_roles
+from backend.routers.auth import get_current_user, require_roles
 from backend.security import hash_password
 from backend.audit import record_audit
 
 router = APIRouter(
     prefix="/api/v1/employees",
     tags=["Employees & HR"],
-    dependencies=[Depends(require_module("employees"))],
+    dependencies=[Depends(get_current_user)],
 )
 
 
@@ -56,7 +56,7 @@ def _serialize_user(u: dict) -> dict:
     }
 
 
-@router.get("/")
+@router.get("/", dependencies=[Depends(require_roles("admin", "manager"))])
 def list_employees(department: Optional[str] = None, search: Optional[str] = None):
     query: dict = {}
     if department:
@@ -74,8 +74,10 @@ def list_employees(department: Optional[str] = None, search: Optional[str] = Non
 
 @router.post("/")
 def create_employee(payload: EmployeeCreate, actor: dict = Depends(require_roles("admin", "manager"))):
-    if actor["role"] != "admin" and payload.role != "employee":
+    if actor["role"] not in {"admin", "manager"} and payload.role != "employee":
         raise HTTPException(status_code=403, detail="Quản lý chỉ có thể tạo tài khoản nhân viên.")
+    if actor["role"] == "manager" and payload.role != "employee":
+        raise HTTPException(status_code=403, detail="Quản lý chỉ được tạo tài khoản nhân viên.")
     if users_collection.find_one({"email": payload.email.lower().strip()}):
         raise HTTPException(status_code=400, detail="Email nhân viên đã tồn tại.")
 
@@ -102,6 +104,11 @@ def create_employee(payload: EmployeeCreate, actor: dict = Depends(require_roles
 def update_employee(emp_id: str, payload: EmployeeUpdate, actor: dict = Depends(require_roles("admin"))):
     if not ObjectId.is_valid(emp_id):
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
+    target = users_collection.find_one({"_id": ObjectId(emp_id)})
+    if target is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
+    if target.get("role") == "admin" and actor.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Không thể thay đổi tài khoản Admin.")
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
     if "password" in updates:
         updates["password_hash"] = hash_password(updates.pop("password"))

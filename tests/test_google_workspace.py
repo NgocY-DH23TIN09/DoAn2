@@ -261,7 +261,7 @@ def test_switching_accounts_preserves_legacy_account(workspace_user, monkeypatch
 
 
 def _admin_headers(client):
-    response = client.post("/api/auth/login", json={"username": "admin", "password": "Admin@123"})
+    response = client.post("/api/auth/login", json={"username": "admin", "password": "Admin@1234567"})
     assert response.is_success
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 

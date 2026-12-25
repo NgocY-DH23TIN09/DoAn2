@@ -25,30 +25,121 @@
         .document-viewer-frame { display: block; width: 100%; height: 100%; border: 0; }
         .document-preview-mode[aria-pressed="true"] { background: #4338ca; border-color: #4338ca; color: white; }
         .document-viewer button:focus-visible, .document-viewer-pane:focus-visible { outline: 2px solid #818cf8; outline-offset: -2px; }
+
+        /* Giao diện danh sách tài liệu thống nhất theo sắc tím-indigo của NexusOffice */
+        #documentList {
+            padding: 0.75rem;
+            background: #f8fafc;
+        }
+        #documentList > div {
+            margin-bottom: 0.625rem;
+            padding: 0.875rem !important;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.875rem;
+            background: #ffffff;
+            box-shadow: 0 1px 2px rgb(15 23 42 / .04);
+        }
+        #documentList > div:last-child { margin-bottom: 0; }
+        #documentList > div:hover {
+            border-color: #c7d2fe;
+            background: #fafaff;
+        }
+        #documentList > div[class*="border-indigo-600"] {
+            border: 1px solid #c7d2fe !important;
+            border-left: 4px solid #4f46e5 !important;
+            background: #eef2ff !important;
+            box-shadow: 0 4px 14px rgb(79 70 229 / .10);
+        }
+        #documentList [class~="bg-amber-100"] {
+            background: #fffbeb !important;
+            color: #b45309 !important;
+            border: 1px solid #fde68a;
+        }
+        #documentList [class~="bg-emerald-100"] {
+            background: #ecfdf5 !important;
+            color: #047857 !important;
+            border: 1px solid #a7f3d0;
+        }
+        #documentList [class~="bg-rose-100"] {
+            background: #fff1f2 !important;
+            color: #be123c !important;
+            border: 1px solid #fecdd3;
+        }
+        #documentList [class~="bg-amber-100"],
+        #documentList [class~="bg-emerald-100"],
+        #documentList [class~="bg-rose-100"] {
+            padding: 0.2rem 0.55rem !important;
+            border-radius: 9999px;
+        }
+        #documentList button {
+            border-radius: 0.5rem;
+        }
+
+        body.dark-theme #documentList {
+            background: #0f172a;
+        }
+        body.dark-theme #documentList > div {
+            background: #1e293b;
+            border-color: #334155;
+            box-shadow: none;
+        }
+        body.dark-theme #documentList > div:hover {
+            background: #253247;
+            border-color: #6366f1;
+        }
+        body.dark-theme #documentList > div[class*="border-indigo-600"] {
+            background: #312e81 !important;
+            border-color: #6366f1 !important;
+        }
+
+        @media (max-width: 1023px) {
+            main { padding-left: 1rem !important; padding-right: 1rem !important; }
+        }
+
+        .documents-app {
+            background: #f3f4f6;
+            min-height: 100vh;
+        }
+        .documents-app > header {
+            background: #ffffff;
+        }
+        body.dark-theme .documents-app {
+            background: #0f172a;
+        }
+        body.dark-theme .documents-sidebar {
+            background: #020617;
+            border-right: 1px solid #1e293b;
+        }
     </style>
     <link rel="stylesheet" href="/static/css/responsive.css?v=1">
+    <link rel="stylesheet" href="/static/css/nexus-unified.css?v=1">
 </head>
-<body class="workspace-page bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+<body class="workspace-page bg-slate-100 text-slate-800 min-h-screen flex">
 <script>
     if (localStorage.getItem("ui_theme") === "dark") {
         document.body.classList.add("dark-theme");
     }
 </script>
 
+    <aside class="documents-sidebar hidden w-64 shrink-0 flex-col bg-slate-900 text-slate-300 lg:flex">
+        <a href="/dashboard" class="h-16 flex items-center gap-3 px-6 border-b border-slate-800">
+            <span class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-sm shadow-lg">✦</span>
+            <span class="text-white font-bold text-lg">Nexus<span class="text-indigo-400">Office</span></span>
+        </a>
+        <nav class="p-4 space-y-1">
+            <a href="/dashboard" class="flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm hover:bg-slate-800 hover:text-white">▦ <span>Tổng quan (Dashboard)</span></a>
+            <a href="/tasks" class="flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm hover:bg-slate-800 hover:text-white">✓ <span>Quản lý Công việc</span></a>
+            <a href="/documents" class="flex items-center gap-3 px-3.5 py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-medium">▤ <span>Tài liệu & Wiki AI</span></a>
+            <a href="/meetings" class="flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm hover:bg-slate-800 hover:text-white">▣ <span>Phòng họp thông minh</span></a>
+            <a href="/google-workspace" class="flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm hover:bg-slate-800 hover:text-white">☁ <span>Google Lịch & Drive</span></a>
+            <a href="/dashboard" class="flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm hover:bg-slate-800 hover:text-white">♙ <span>Quản lý nhân viên</span></a>
+        </nav>
+    </aside>
+
+    <div class="documents-app min-w-0 flex-1">
     <!-- Header -->
     <header class="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between sticky top-0 z-10 shadow-sm">
-        <div class="flex items-center gap-8">
-            <a href="/dashboard" class="flex items-center gap-2">
-                <span class="text-lg">🏢</span>
-                <span class="text-lg font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">NexusOffice</span>
-            </a>
-            <nav class="hidden md:flex gap-5 text-sm font-medium text-slate-500">
-                <a href="/dashboard" class="hover:text-indigo-600 transition">Tổng quan</a>
-                <a href="/documents" class="nav-link-active">Thư viện tài liệu</a>
-                <a href="/meetings" class="hover:text-indigo-600 transition">Phòng họp</a>
-                <a href="/tasks" class="hover:text-indigo-600 transition">Công việc</a>
-            </nav>
-        </div>
+        <h1 class="text-base font-bold text-slate-800">Thư viện tài liệu</h1>
         <div class="flex items-center gap-3">
             <div class="relative">
                 <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
@@ -66,7 +157,7 @@
     <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 p-6 max-w-7xl w-full mx-auto">
 
         <!-- Left Sidebar -->
-        <aside class="lg:col-span-3 space-y-5">
+        <aside class="lg:col-span-3 space-y-5 min-w-0">
             <section class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm" aria-labelledby="storageTitle">
                 <h2 id="storageTitle" class="text-sm font-bold text-slate-800">Kho Google Drive</h2>
                 <p id="libraryStorageStatus" class="text-xs text-slate-600 mt-1" role="status">Đang kiểm tra kho lưu trữ…</p>
@@ -112,7 +203,7 @@
         </aside>
 
         <!-- Center: Document List -->
-        <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+        <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col min-w-0">
             <div class="p-4 border-b border-slate-100 flex items-center justify-between">
                 <h2 class="font-bold text-slate-800">Danh sách tài liệu (<span id="docCount">0</span>)</h2>
                 <select id="statusFilter" onchange="loadDocuments()" class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-indigo-500 outline-none">
@@ -128,7 +219,7 @@
         </section>
 
         <!-- Right: Detail Panel -->
-        <section class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col">
+        <section class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col min-w-0">
             <div id="emptyDetailState" class="my-auto text-center text-slate-400 text-sm py-12">
                 <span class="text-4xl block mb-3">📂</span>
                 Chọn một tài liệu bên trái để xem chi tiết, tóm tắt AI hoặc duyệt tên đề xuất.
@@ -201,6 +292,7 @@
             </div>
         </section>
     </main>
+    </div>
 
     <dialog id="documentViewer" class="document-viewer rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-2xl" aria-labelledby="documentViewerTitle">
         <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 p-4 sm:px-5">
@@ -242,7 +334,7 @@
                 <p class="text-xs font-semibold text-amber-900">AI chưa chắc chắn. Hãy kiểm tra và xác nhận các thông tin sau:</p>
                 <div class="grid grid-cols-2 gap-2">
                     <label class="text-xs text-slate-600">Số thứ tự
-                        <input id="confirmSequenceNumber" readonly class="mt-1 w-full rounded-lg border border-slate-200 bg-slate-100 px-2 py-1.5 text-sm">
+                        <input id="confirmSequenceNumber" inputmode="numeric" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm">
                     </label>
                     <label class="text-xs text-slate-600">Số hiệu
                         <input id="confirmDocumentNumber" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm">

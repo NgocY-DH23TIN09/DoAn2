@@ -33,7 +33,7 @@ Các tài khoản dưới đây dùng cho buổi demo cục bộ khi dữ liệu
 
 | Vai trò | Tên đăng nhập | Mật khẩu demo | Phạm vi sử dụng |
 | --- | --- | --- | --- |
-| Admin | `admin` | `Admin@123` | Quản trị tài khoản và phân quyền; không sử dụng chức năng nghiệp vụ |
+| Admin | `admin` | `Admin@1234567` | Quản trị tài khoản và phân quyền; không sử dụng chức năng nghiệp vụ |
 | Manager | `manager` | `Manager@123` | Sử dụng toàn bộ chức năng nghiệp vụ và cấp quyền cho Employee |
 | Employee | Do Admin/Manager tạo trong mục Quản lý nhân viên | Mật khẩu do người tạo tài khoản thiết lập | Chỉ sử dụng các chức năng Manager đã cấp |
 
@@ -154,5 +154,5 @@ NexusOffice dùng OCR cho các trang PDF thiếu lớp chữ, tối đa 20 trang
 - `tests/`: kiểm thử API và trợ lý AI.
   ## DEMO
   - Link demo: https://doan2s.onrender.com
-  - Tài khoản Quản trị viên:admin/Admin@12345678
+  - Tài khoản Quản trị viên:admin/Admin@1234567
   - Tài khoản quản lý: manager/ Manager@123

@@ -1,5 +1,6 @@
 import logging
 import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from ntpath import basename
 from pathlib import Path
@@ -41,17 +42,70 @@ logger = logging.getLogger(__name__)
 
 
 def _standard_document_filename(metadata: dict, extension: str) -> str | None:
+    title = (metadata.get("document_title") or "").strip()
+    if not title:
+        return None
+    sequence = (metadata.get("sequence_number") or "").strip()
+    document_number = (metadata.get("document_number") or "").strip()
+    if not sequence and not document_number:
+        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", title).strip(" .-")
+        name = re.sub(r"-{2,}", "-", name)
+        return f"{name}{extension.lower()}" if name else None
     parts = [
-        (metadata.get("sequence_number") or "").strip(),
+        sequence,
         (metadata.get("document_type_code") or "").strip(),
         (metadata.get("issuing_unit") or "").strip(),
-        (metadata.get("document_title") or "").strip(),
+        title,
     ]
     if not all(parts):
         return None
-    name = "-".join(parts)
-    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", name).strip(" .-")
+    name = "-".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", part).strip(" .-") for part in parts)
+    name = re.sub(r"-{2,}", "-", name).strip(" .-")
     return f"{name}{extension.lower()}" if name else None
+
+
+DOCUMENT_TYPE_CODES = {
+    "quyet dinh": "QĐ",
+    "quyết định": "QĐ",
+    "qđ": "QĐ",
+    "qd": "QĐ",
+    "cong van": "CV",
+    "công văn": "CV",
+    "cv": "CV",
+    "bien ban": "BB",
+    "biên bản": "BB",
+    "bb": "BB",
+    "thong bao": "TB",
+    "thông báo": "TB",
+    "tb": "TB",
+    "ke hoach": "KH",
+    "kế hoạch": "KH",
+    "kh": "KH",
+    "bao cao": "BC",
+    "báo cáo": "BC",
+    "bc": "BC",
+}
+
+
+def _normalize_naming_metadata(metadata: dict) -> dict:
+    normalized = dict(metadata)
+    sequence = re.sub(r"\D+", "", str(normalized.get("sequence_number") or ""))
+    normalized["sequence_number"] = f"{int(sequence):02d}" if sequence else ""
+    type_value = str(normalized.get("document_type_code") or "").strip()
+    type_folded = unicodedata.normalize("NFKC", type_value).casefold()
+    type_key = unicodedata.normalize("NFKD", type_folded).encode("ascii", "ignore").decode()
+    type_key = re.sub(r"[^a-z0-9]+", " ", type_key).strip()
+    normalized["document_type_code"] = (
+        DOCUMENT_TYPE_CODES.get(type_folded)
+        or DOCUMENT_TYPE_CODES.get(type_key)
+        or DOCUMENT_TYPE_CODES.get(type_value.casefold())
+        or type_value.upper()
+    )
+    for field in ("issuing_unit", "document_title"):
+        value = str(normalized.get(field) or "").strip()
+        value = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", value)
+        normalized[field] = re.sub(r"\s+", " ", value).strip(" .-")
+    return normalized
 
 
 def _next_document_sequence(type_code: str, issuing_unit: str) -> str:
@@ -491,15 +545,18 @@ async def upload_document(
         "confidence": 1.0 if confirmed else analysis.confidence,
         "uncertain_fields": [] if confirmed else list(analysis.uncertain_fields),
     }
+    metadata = _normalize_naming_metadata(metadata)
     standard_name = _standard_document_filename(metadata, Path(filename).suffix)
     fallback_name = analysis.filename or filename
-    needs_confirmation = (
-        not confirmed
-        and (
-            not standard_name
-            or metadata["confidence"] < 0.75
-            or bool(metadata["uncertain_fields"])
-        )
+    has_document_number = bool(metadata["sequence_number"] or metadata["document_number"])
+    uncertain_fields = set(metadata["uncertain_fields"])
+    needs_confirmation = not confirmed and (
+        not standard_name
+        or metadata["confidence"] < 0.75
+        or "document_title" in uncertain_fields
+        or (has_document_number and bool(
+            uncertain_fields & {"sequence_number", "document_number", "document_type_code", "issuing_unit"}
+        ))
     )
     if needs_confirmation:
         proposed_name = standard_name or fallback_name
@@ -529,7 +586,11 @@ async def upload_document(
     standard_name = standard_name or fallback_name
     if not standard_name:
         raise HTTPException(status_code=422, detail="Không thể tạo tên tài liệu theo quy chuẩn.")
-    if document_storage.attachment_name_exists(binding, standard_name):
+    try:
+        name_exists = document_storage.attachment_name_exists(binding, standard_name)
+    except GoogleWorkspaceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    if name_exists:
         raise HTTPException(status_code=409, detail=f"Tệp đã tồn tại trên Google Drive: {standard_name}")
     duplicate_query = [{"drive_file.name": standard_name}]
     if metadata["document_number"]:

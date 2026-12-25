@@ -65,22 +65,50 @@ def library_status(user: dict) -> dict:
         ready = linked and binding["ready"]
         counts = None
         inventory_error = None
+        reconnect_required = False
         if ready:
             try:
+                with _drive_errors():
+                    _check_folder(_bound_files(binding), binding["folder_id"])
                 counts = library_item_counts(binding)
+            except KeyError:
+                ready = False
+                inventory_error = "Không tìm thấy thư mục lưu trữ trên Google Drive."
+                settings_collection.update_one(
+                    {"_id": LIBRARY_ID, "folder_id": binding["folder_id"]},
+                    {"$set": {"ready": False}},
+                )
             except workspace.GoogleWorkspaceError as exc:
                 inventory_error = str(exc)
+                if exc.status_code in {409, 502} and (
+                    "quyền" in str(exc).lower()
+                    or "kết nối" in str(exc).lower()
+                    or "refresh" in str(exc).lower()
+                    or "làm mới" in str(exc).lower()
+                ):
+                    reconnect_required = True
+                    ready = False
+                if exc.status_code in {404, 409} and (
+                    "không tìm thấy thư mục" in str(exc).lower()
+                    or "không còn khả dụng" in str(exc).lower()
+                ):
+                    ready = False
+                    settings_collection.update_one(
+                        {"_id": LIBRARY_ID, "folder_id": binding["folder_id"]},
+                        {"$set": {"ready": False}},
+                    )
         return {
             "ready": ready,
-            "can_activate": admin and linked and not ready and binding["owner_user_id"] == user["id"],
-            "show_google_link": admin and not linked,
+            "can_activate": admin and linked and not reconnect_required and not ready and binding["owner_user_id"] == user["id"],
+            "show_google_link": admin and (not linked or reconnect_required),
+            "reconnect_required": reconnect_required,
             "folder_url": f"https://drive.google.com/drive/folders/{quote(binding['folder_id'], safe='')}" if admin and ready else None,
             "drive_file_count": counts["files"] if counts else None,
             "drive_folder_count": counts["folders"] if counts else None,
             "inventory_error": inventory_error,
             "message": (
                 f"Tệp mới lưu tại {LIBRARY_NAME}." if ready else
-                "Hãy kết nối lại tài khoản Google đang sở hữu kho tài liệu." if not linked else
+                "Hãy kết nối lại tài khoản Google đang sở hữu kho tài liệu." if (not linked or reconnect_required) else
                 "Thư mục Google Drive đang chờ khởi tạo."
             ),
         }
@@ -261,8 +289,26 @@ def _ensure_folder(files, key: str, name: str, owner: dict, parent_id: str | Non
         raise workspace.GoogleWorkspaceError("Kho tài liệu đã được gắn với một tài khoản Google khác.", 409)
     folder_id = record["folder_id"]
     if record["ready"]:
-        _check_folder(files, folder_id)
-        return record
+        try:
+            _check_folder(files, folder_id)
+            return record
+        except KeyError:
+            unavailable = True
+        except HttpError as exc:
+            if exc.status_code != 404:
+                raise
+            unavailable = True
+        except workspace.GoogleWorkspaceError as exc:
+            if exc.status_code != 409 or "không còn khả dụng" not in str(exc).lower():
+                raise
+            unavailable = True
+        if unavailable:
+            folder_id = _allocate_id(files)
+            settings_collection.update_one(
+                {"_id": key, "folder_id": record["folder_id"]},
+                {"$set": {"folder_id": folder_id, "ready": False}},
+            )
+            record = {**record, "folder_id": folder_id, "ready": False}
 
     body = {"id": folder_id, "name": name, "mimeType": FOLDER_MIME}
     if parent_id:
@@ -272,10 +318,22 @@ def _ensure_folder(files, key: str, name: str, owner: dict, parent_id: str | Non
     except HttpError as exc:
         if exc.status_code != 409:
             raise
-        # A retry uses the same pre-allocated ID if the folder was already created.
-        _check_folder(files, folder_id)
+        try:
+            with _drive_errors():
+                _check_folder(files, folder_id)
+        except workspace.GoogleWorkspaceError as unavailable:
+            unavailable_text = str(unavailable).lower()
+            if "không tìm thấy thư mục" not in unavailable_text and "không còn khả dụng" not in unavailable_text:
+                raise
+            folder_id = _allocate_id(files)
+            settings_collection.update_one(
+                {"_id": key, "folder_id": record["folder_id"]},
+                {"$set": {"folder_id": folder_id}},
+            )
+            body["id"] = folder_id
+            files.create(body=body, fields="id").execute()
     settings_collection.update_one({"_id": key, "folder_id": folder_id}, {"$set": {"ready": True}})
-    return {**record, "ready": True}
+    return {**record, "folder_id": folder_id, "ready": True}
 
 
 def activate_library(user: dict) -> dict:

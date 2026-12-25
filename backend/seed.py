@@ -15,7 +15,10 @@ def seed_data() -> None:
     production = os.getenv("APP_ENV", "development").strip().lower() == "production"
     initial_password = os.getenv("ADMIN_INITIAL_PASSWORD", "").strip()
     default_password_in_use = bool(
-        admin_user and verify_password("Admin@123", admin_user["password_hash"])
+        admin_user and any(
+            verify_password(password, admin_user["password_hash"])
+            for password in ("Admin@123", "Admin@1234567")
+        )
     )
     manager_username = os.getenv("MANAGER_USERNAME", "manager").strip() or "manager"
     manager_password = os.getenv("MANAGER_INITIAL_PASSWORD", "Manager@123").strip()
@@ -34,7 +37,7 @@ def seed_data() -> None:
     if os.getenv("DEMO_RESET_PASSWORDS", "").strip().lower() in {"1", "true", "yes"}:
         users_collection.update_one(
             {"username": "admin"},
-            {"$set": {"password_hash": hash_password(initial_password or "Admin@123")}},
+            {"$set": {"password_hash": hash_password(initial_password or "Admin@1234567")}},
         )
         users_collection.update_one(
             {"username": manager_username},
@@ -59,7 +62,12 @@ def seed_data() -> None:
             {"$set": {"password_hash": hash_password(initial_password)}},
         )
         current_admin = users_collection.find_one({"_id": admin_user["_id"]})
-        if current_admin is None or verify_password("Admin@123", current_admin["password_hash"]):
+        if current_admin is None:
+            raise RuntimeError("Chưa thể thay mật khẩu admin mặc định; hãy khởi động lại ứng dụng.")
+        if (
+            verify_password("Admin@123", current_admin["password_hash"])
+            or verify_password("Admin@1234567", current_admin["password_hash"])
+        ) and not verify_password(initial_password, current_admin["password_hash"]):
             raise RuntimeError("Chưa thể thay mật khẩu admin mặc định; hãy khởi động lại ứng dụng.")
         logger.info("Replaced the default admin password for production.")
         return
@@ -68,7 +76,7 @@ def seed_data() -> None:
         "username": "admin",
         "email": "admin@vanphongso.vn",
         "full_name": "Quản Trị Viên",
-        "password_hash": hash_password(initial_password or "Admin@123"),
+        "password_hash": hash_password(initial_password or "Admin@1234567"),
         "role": "admin",
         "phone": "0900000000",
         "position": "Quản trị viên",

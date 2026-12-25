@@ -20,6 +20,43 @@ from backend.database import documents_collection, settings_collection
 from main import app
 
 
+def test_naming_metadata_normalizes_standard_document_fields():
+    from backend.routers import documents as documents_router
+
+    metadata = documents_router._normalize_naming_metadata({
+        "sequence_number": "7",
+        "document_type_code": "QĐ",
+        "issuing_unit": "  RAI / ĐH NCT  ",
+        "document_title": "  Thành lập hội đồng  ",
+    })
+
+    assert metadata["sequence_number"] == "07"
+    assert metadata["document_type_code"] == "QĐ"
+    assert metadata["issuing_unit"] == "RAI - ĐH NCT"
+    assert metadata["document_title"] == "Thành lập hội đồng"
+
+
+def test_standard_filename_allows_title_only_without_document_number():
+    from backend.routers import documents as documents_router
+
+    title_only = documents_router._standard_document_filename(
+        {"document_title": "Danh sách sinh viên"},
+        ".pdf",
+    )
+    with_number = documents_router._standard_document_filename(
+        {
+            "sequence_number": "321",
+            "document_type_code": "TB",
+            "issuing_unit": "ĐH NCT",
+            "document_title": "Thông báo tuyển sinh",
+        },
+        ".pdf",
+    )
+
+    assert title_only == "Danh sách sinh viên.pdf"
+    assert with_number == "321-TB-ĐH NCT-Thông báo tuyển sinh.pdf"
+
+
 def test_gemini_classifies_scanned_document_and_sanitizes_filename(monkeypatch):
     from google import genai
 
@@ -162,7 +199,7 @@ def drive_library(monkeypatch):
     monkeypatch.setattr(document_storage, "MediaIoBaseDownload", FakeDownload)
 
     with TestClient(app) as client:
-        login = client.post("/api/auth/login", json={"username": "admin", "password": "Admin@123"})
+        login = client.post("/api/auth/login", json={"username": "admin", "password": "Admin@1234567"})
         headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
         try:
             yield client, headers, records, fail_upload

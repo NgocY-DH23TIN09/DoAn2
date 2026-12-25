@@ -88,7 +88,9 @@ async function loadLibraryStorage(method = "GET") {
         status.textContent = `${data.message}${counts}`;
         document.getElementById("addDocument").disabled = !data.ready;
         activate.hidden = !data.can_activate;
-        document.getElementById("connectLibraryGoogle").hidden = !data.show_google_link;
+        const googleLink = document.getElementById("connectLibraryGoogle");
+        googleLink.hidden = !data.show_google_link;
+        googleLink.textContent = data.reconnect_required ? "Kết nối lại Google Drive" : "Kết nối Google";
         driveLink.hidden = !data.folder_url;
         if (data.folder_url) driveLink.href = data.folder_url;
     } catch (error) {
@@ -208,8 +210,8 @@ function renderDocuments() {
         return `
             <div onclick="selectDocument('${doc.id}')"
                 class="p-4 cursor-pointer transition hover:bg-slate-50 ${selected ? "bg-indigo-50/70 border-l-4 border-indigo-600" : ""}">
-                <div class="flex items-center justify-between gap-2 mb-1">
-                    <span class="text-sm font-semibold text-slate-800 truncate" title="${name}">${name}</span>
+                <div class="flex items-start justify-between gap-2 mb-1 min-w-0">
+                    <span class="min-w-0 flex-1 text-sm font-semibold text-slate-800 break-words [overflow-wrap:anywhere]" title="${name}">${name}</span>
                     <span class="text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 ${badgeClass}">${badgeText}</span>
                 </div>
                 <p class="text-xs text-slate-500 truncate">${escapeHtml(doc.ai_summary || "Chưa có tóm tắt AI")}</p>
@@ -562,6 +564,20 @@ let uploadQueueIndex = 0;
 let uploadQueueUploaded = 0;
 let uploadQueueErrors = [];
 
+async function readResponseJson(response) {
+    const text = await response.text();
+    if (!text) return {};
+    try {
+        return JSON.parse(text);
+    } catch {
+        throw new Error(
+            response.status >= 500
+                    ? "Máy chủ đang gặp lỗi xử lý. Vui lòng thử lại sau."
+                : "Máy chủ trả phản hồi không hợp lệ."
+        );
+    }
+}
+
 function appendUploadResult(data) {
     const item = document.createElement("li");
     const source = data.analysis_source === "gemini" ? "Gemini" : "Quy tắc dự phòng";
@@ -606,7 +622,7 @@ async function processUploadQueue() {
             headers: getAuthHeaders(),
             body: formData
         });
-        const data = await response.json();
+        const data = await readResponseJson(response);
         if (response.status === 202 && data.needs_confirmation) {
             pendingUploadConfirmation = { file };
             document.getElementById("confirmSequenceNumber").value = data.sequence_number || "";
@@ -617,6 +633,7 @@ async function processUploadQueue() {
             document.getElementById("confirmProposedName").textContent = data.proposed_filename
                 ? `Tên đề xuất: ${data.proposed_filename}`
                 : "Chưa đủ thông tin để tạo tên quy chuẩn.";
+            bindUploadNamePreview();
             confirmation.classList.remove("hidden");
             status.textContent = `${data.message} (${uploadQueueIndex + 1}/${uploadQueue.length})`;
             button.textContent = "Xác nhận & tải lên";
@@ -629,11 +646,58 @@ async function processUploadQueue() {
         } else {
             uploadQueueErrors.push(`${file.name}: ${data.detail || "Tải lên thất bại"}`);
         }
-    } catch {
-        uploadQueueErrors.push(`${file.name}: Lỗi kết nối máy chủ.`);
+    } catch (error) {
+        uploadQueueErrors.push(`${file.name}: ${error.message || "Lỗi kết nối máy chủ."}`);
     }
     uploadQueueIndex += 1;
     await processUploadQueue();
+}
+
+function bindUploadNamePreview() {
+    const fields = [
+        "confirmSequenceNumber",
+        "confirmDocumentType",
+        "confirmIssuingUnit",
+        "confirmDocumentTitle"
+    ];
+    fields.forEach(id => {
+        const field = document.getElementById(id);
+        if (!field || field.dataset.namePreviewBound === "true") return;
+        field.dataset.namePreviewBound = "true";
+        field.addEventListener("input", updateUploadNamePreview);
+    });
+    updateUploadNamePreview();
+}
+
+function updateUploadNamePreview() {
+    const sequenceRaw = document.getElementById("confirmSequenceNumber")?.value || "";
+    const sequence = sequenceRaw.replace(/\D/g, "");
+    const sequenceNormalized = sequence ? String(Number(sequence)).padStart(2, "0") : "";
+    const typeRaw = (document.getElementById("confirmDocumentType")?.value || "").trim();
+    const typeMap = {
+        "quyết định": "QĐ", "quyet dinh": "QĐ", "qd": "QĐ",
+        "qđ": "QĐ",
+        "công văn": "CV", "cong van": "CV", "cv": "CV",
+        "biên bản": "BB", "bien ban": "BB", "bb": "BB",
+        "thông báo": "TB", "thong bao": "TB", "tb": "TB",
+        "kế hoạch": "KH", "ke hoach": "KH", "kh": "KH",
+        "báo cáo": "BC", "bao cao": "BC", "bc": "BC"
+    };
+    const typeRawFolded = typeRaw.toLocaleLowerCase("vi");
+    const typeKey = typeRawFolded.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const type = typeMap[typeRawFolded] || typeMap[typeKey] || typeRaw.toUpperCase();
+    const unit = (document.getElementById("confirmIssuingUnit")?.value || "").trim().replace(/[<>:"/\\|?*\x00-\x1f]+/g, "-");
+    const title = (document.getElementById("confirmDocumentTitle")?.value || "").trim().replace(/[<>:"/\\|?*\x00-\x1f]+/g, "-");
+    const hasSequence = Boolean(sequenceNormalized);
+    const parts = hasSequence ? [sequenceNormalized, type, unit, title].filter(Boolean) : [title].filter(Boolean);
+    const preview = document.getElementById("confirmProposedName");
+    const pendingName = pendingUploadConfirmation?.file?.name || "";
+    const extension = pendingName.match(/\.[^.]+$/)?.[0] || "";
+    if (preview) preview.textContent = (!hasSequence && title)
+        ? `Tên đề xuất: ${title}${extension}`
+        : (hasSequence && parts.length === 4)
+        ? `Tên đề xuất: ${parts.join("-").replace(/-{2,}/g, "-")}${extension}`
+        : "Chưa đủ thông tin để tạo tên quy chuẩn.";
 }
 
 async function uploadFiles() {
@@ -659,7 +723,7 @@ async function uploadFiles() {
                 headers: getAuthHeaders(),
                 body: formData
             });
-            const data = await response.json();
+            const data = await readResponseJson(response);
             if (!response.ok) throw new Error(data.detail || "Tải lên thất bại");
             appendUploadResult(data);
             uploadQueueUploaded += 1;
@@ -668,7 +732,18 @@ async function uploadFiles() {
             uploadQueueIndex += 1;
             await processUploadQueue();
         } catch (error) {
-            status.textContent = error.message;
+            const message = error instanceof Error ? error.message : String(error);
+            if (/Google|quyền|kết nối/i.test(message)) {
+                status.innerHTML = "";
+                status.append(document.createTextNode(`${message} `));
+                const reconnectLink = document.createElement("a");
+                reconnectLink.href = "/google-workspace";
+                reconnectLink.className = "font-semibold text-indigo-700 underline";
+                reconnectLink.textContent = "Mở Google Lịch & Drive để kết nối lại";
+                status.append(reconnectLink);
+            } else {
+                status.textContent = message;
+            }
             button.disabled = false;
         }
         return;

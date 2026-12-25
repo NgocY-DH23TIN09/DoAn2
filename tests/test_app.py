@@ -23,7 +23,7 @@ def test_health_endpoint():
 def test_login_admin_default_user():
     response = client.post(
         "/api/auth/login",
-        json={"username": "admin", "password": "Admin@123"},
+        json={"username": "admin", "password": "Admin@1234567"},
     )
     assert response.status_code == 200
     payload = response.json()
@@ -113,7 +113,7 @@ def test_google_meet_creation_returns_mocked_calendar_link(monkeypatch):
 
     login = client.post(
         "/api/auth/login",
-        json={"username": "admin", "password": "Admin@123"},
+        json={"username": "admin", "password": "Admin@1234567"},
     )
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
 
@@ -307,7 +307,7 @@ def test_google_meet_rejects_past_start_without_calling_calendar(monkeypatch):
 
     login = client.post(
         "/api/auth/login",
-        json={"username": "admin", "password": "Admin@123"},
+        json={"username": "admin", "password": "Admin@1234567"},
     )
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     monkeypatch.setattr(
@@ -350,7 +350,7 @@ def test_upload_document_and_download_requires_auth(monkeypatch):
     monkeypatch.setattr(document_storage, "download_named_attachment", lambda attachment: (attachment["name"], payload))
     login = client.post(
         "/api/auth/login",
-        json={"username": "admin", "password": "Admin@123"},
+        json={"username": "admin", "password": "Admin@1234567"},
     )
     token = login.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
@@ -431,7 +431,7 @@ def test_employee_cannot_assign_task_to_another_user():
 
     admin_login = client.post(
         "/api/auth/login",
-        json={"username": "admin", "password": "Admin@123"},
+        json={"username": "admin", "password": "Admin@1234567"},
     )
     admin_headers = {"Authorization": f"Bearer {admin_login.json()['access_token']}"}
     admin_id = client.get("/api/auth/me", headers=admin_headers).json()["id"]
@@ -449,7 +449,7 @@ def test_task_crud_uses_string_object_ids():
 
     login = client.post(
         "/api/auth/login",
-        json={"username": "admin", "password": "Admin@123"},
+        json={"username": "admin", "password": "Admin@1234567"},
     )
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     admin_id = client.get("/api/auth/me", headers=headers).json()["id"]
@@ -486,7 +486,7 @@ def test_task_crud_uses_string_object_ids():
 def test_upload_rejects_unsupported_file_types():
     login = client.post(
         "/api/auth/login",
-        json={"username": "admin", "password": "Admin@123"},
+        json={"username": "admin", "password": "Admin@1234567"},
     )
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     response = client.post(

@@ -1,0 +1,166 @@
+/* NexusOffice unified app shell - visual consistency across application pages */
+:root {
+    --nexus-indigo: #4f46e5;
+    --nexus-indigo-hover: #4338ca;
+    --nexus-indigo-soft: #eef2ff;
+    --nexus-purple: #7c3aed;
+    --nexus-page: #f3f4f6;
+    --nexus-card: #ffffff;
+    --nexus-border: #e2e8f0;
+    --nexus-sidebar: #0f172a;
+    --nexus-text: #1e293b;
+    --nexus-muted: #64748b;
+}
+
+body.tasks-page,
+body.workspace-page,
+body.workspace-google {
+    background: var(--nexus-page) !important;
+}
+
+/* Indigo accents */
+.btn-primary,
+.btn-indigo,
+.bg-indigo-600,
+button.bg-indigo-600,
+a.bg-indigo-600 {
+    background-color: var(--nexus-indigo) !important;
+    border-color: var(--nexus-indigo) !important;
+}
+
+.text-indigo-600,
+.text-indigo-700,
+.navbar-custom .nav-link.active,
+.navbar-custom .nav-link:hover {
+    color: var(--nexus-indigo) !important;
+}
+
+/* Application top bars follow the dashboard visual language */
+.tasks-page .navbar-custom {
+    background: #ffffff !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--nexus-border) !important;
+    box-shadow: 0 1px 3px rgb(15 23 42 / 8%) !important;
+}
+
+.tasks-page .navbar-custom .navbar-brand,
+.tasks-page .navbar-custom .navbar-brand i {
+    color: var(--nexus-indigo) !important;
+}
+
+.tasks-page .navbar-custom .nav-link {
+    color: var(--nexus-muted) !important;
+}
+
+.tasks-page .navbar-custom .nav-link:hover,
+.tasks-page .navbar-custom .nav-link.active {
+    color: var(--nexus-indigo) !important;
+    background: var(--nexus-indigo-soft) !important;
+}
+
+.tasks-page .btn-logout {
+    color: var(--nexus-muted) !important;
+    border-color: var(--nexus-border) !important;
+}
+
+.workspace-page > header {
+    background: #ffffff !important;
+    border-color: var(--nexus-border) !important;
+}
+
+.workspace-google > header {
+    background: #172033 !important;
+    color: #f8fafc !important;
+    border: 0;
+    box-shadow: 0 1px 3px rgb(15 23 42 / 8%);
+}
+
+.workspace-google > header nav,
+.workspace-google > header nav a {
+    color: #f8fafc !important;
+}
+
+/* Cards and panels */
+.tasks-page .card,
+.tasks-page .card-body,
+.tasks-page .panel,
+.workspace-page .bg-white,
+.workspace-page section.bg-white,
+.workspace-google main .panel,
+.workspace-google main section,
+.workspace-google main article {
+    background: var(--nexus-card) !important;
+    border-color: var(--nexus-border) !important;
+}
+
+.workspace-page main,
+.workspace-google main {
+    background: var(--nexus-page);
+}
+
+/* Soft slate surfaces remain neutral rather than blue */
+.workspace-page .bg-slate-50,
+.workspace-page .bg-slate-100,
+.tasks-page .table-modern thead,
+.tasks-page .page-header,
+.workspace-google .surface-soft {
+    background: #f8fafc !important;
+}
+
+/* Shared rounded surfaces */
+.tasks-page .card,
+.workspace-page section.bg-white,
+.workspace-google main .panel,
+.workspace-google main section {
+    border-radius: 14px;
+    box-shadow: 0 1px 3px rgb(15 23 42 / 5%);
+}
+
+/* Controls */
+.tasks-page .btn-primary,
+.tasks-page .btn-indigo,
+.workspace-page .bg-indigo-600,
+.workspace-google button.primary,
+.workspace-google .primary {
+    background: var(--nexus-indigo) !important;
+    border-color: var(--nexus-indigo) !important;
+    color: #ffffff !important;
+}
+
+.tasks-page .form-control:focus,
+.tasks-page .form-select:focus,
+.workspace-page input:focus,
+.workspace-page select:focus,
+.workspace-page textarea:focus,
+.workspace-google input:focus,
+.workspace-google select:focus,
+.workspace-google textarea:focus {
+    border-color: #818cf8 !important;
+    box-shadow: 0 0 0 3px rgb(99 102 241 / 16%) !important;
+}
+
+/* Dark-mode counterparts keep the same palette */
+body.dark-theme.tasks-page,
+body.dark-theme.workspace-page,
+body.dark-theme.workspace-google {
+    background: #0f172a !important;
+}
+
+body.dark-theme.tasks-page .navbar-custom,
+body.dark-theme.workspace-page > header,
+body.dark-theme.workspace-google > header {
+    background: #1e293b !important;
+    border-color: #334155 !important;
+}
+
+body.dark-theme.tasks-page .navbar-custom .navbar-brand,
+body.dark-theme.tasks-page .navbar-custom .navbar-brand i {
+    color: #a5b4fc !important;
+}
+
+@media (max-width: 991.98px) {
+    .tasks-page .navbar-custom {
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+    }
+}

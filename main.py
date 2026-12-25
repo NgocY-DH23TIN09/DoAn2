@@ -198,6 +198,25 @@ async def not_found_handler(request: Request, exc):
     return JSONResponse(status_code=404, content={"detail": "Không tìm thấy tài nguyên."})
 
 
+@app.exception_handler(Exception)
+async def internal_error_handler(request: Request, exc):
+    logger.exception(
+        "Unhandled application error on %s %s (%s): %s",
+        request.method,
+        request.url.path,
+        type(exc).__name__,
+        exc,
+    )
+    error_code = type(exc).__name__
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": f"Máy chủ đang gặp lỗi xử lý ({error_code}). Vui lòng thử lại sau.",
+            "error_type": error_code,
+        },
+    )
+
+
 if __name__ == "__main__":
     import uvicorn, webbrowser, threading
 

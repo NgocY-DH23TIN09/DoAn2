@@ -48,7 +48,9 @@ def _recognizer():
                 return engine.GetUTF8Text().strip()
             yield recognize
     elif pytesseract is not None and shutil.which(pytesseract.pytesseract.tesseract_cmd):
-        yield lambda image: pytesseract.image_to_string(image, lang=OCR_LANGUAGES, timeout=45).strip()
+        yield lambda image: pytesseract.image_to_string(
+            image, lang=OCR_LANGUAGES, timeout=45, config="--psm 6"
+        ).strip()
     else:
         yield None
 
@@ -108,9 +110,20 @@ def recognize_image(file_path: str) -> tuple[str, list[str]]:
     with _recognizer() as recognize:
         if recognize is None:
             return "", ["Chưa có cấu hình OCR tiếng Việt cho ảnh."]
-        with Image.open(file_path) as image, ImageOps.exif_transpose(image).convert("L") as grayscale:
+        with Image.open(file_path) as image:
+            grayscale = ImageOps.exif_transpose(image).convert("L")
+            grayscale = ImageOps.autocontrast(grayscale)
+            if grayscale.width < 1600:
+                scale = min(2.5, 1600 / max(grayscale.width, 1))
+                grayscale = grayscale.resize(
+                    (max(1, int(grayscale.width * scale)), max(1, int(grayscale.height * scale))),
+                    Image.Resampling.LANCZOS,
+                )
             if grayscale.width * grayscale.height > MAX_RENDER_PIXELS:
                 scale = math.sqrt(MAX_RENDER_PIXELS / (grayscale.width * grayscale.height))
                 grayscale.thumbnail((max(1, int(grayscale.width * scale)), max(1, int(grayscale.height * scale))))
-            text = recognize(grayscale)
+            try:
+                text = recognize(grayscale)
+            finally:
+                grayscale.close()
         return text, [] if text else ["OCR chưa nhận diện được chữ trong ảnh."]

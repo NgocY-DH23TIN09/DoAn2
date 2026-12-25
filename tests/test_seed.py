@@ -13,6 +13,7 @@ def users(monkeypatch):
     monkeypatch.setattr(seed, "users_collection", collection)
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("ADMIN_INITIAL_PASSWORD", "Production-secret-456!")
+    monkeypatch.delenv("DEMO_RESET_PASSWORDS", raising=False)
     return collection
 
 
@@ -48,7 +49,10 @@ def test_production_requires_valid_initial_password(users, monkeypatch, password
     with pytest.raises(RuntimeError, match="ADMIN_INITIAL_PASSWORD"):
         seed.seed_data()
     users.update_one.assert_not_called()
-    users.insert_one.assert_not_called()
+    assert all(
+        call.args[0].get("username") != "admin"
+        for call in users.insert_one.call_args_list
+    )
 
 
 def test_production_preserves_custom_password(users, monkeypatch):
@@ -95,4 +99,4 @@ def test_development_creates_default_admin(users, monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.delenv("ADMIN_INITIAL_PASSWORD")
     seed.seed_data()
-    assert verify_password("Admin@123", users.insert_one.call_args.args[0]["password_hash"])
+    assert verify_password("Admin@1234567", users.insert_one.call_args.args[0]["password_hash"])

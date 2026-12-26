@@ -141,6 +141,30 @@ Trang thư viện chỉ hiển thị tài liệu có tệp trên Google Drive. D
 
 NexusOffice dùng OCR cho các trang PDF thiếu lớp chữ, tối đa 20 trang ảnh mỗi lượt. Tóm tắt dự phòng trích các nội dung chính từ văn bản nhận dạng được. Với tệp Drive đang chờ duyệt, quản trị viên hoặc quản lý có thể chọn **Đọc lại tệp trên Drive** để cập nhật tóm tắt, loại và nhóm. Tệp được đổi tên và chuyển nhóm theo cùng ID trên Drive, giữ nguyên dữ liệu PDF.
 
+### Hướng dẫn kiểm thử Google Drive
+
+Kiểm thử thật cần một tài khoản Google dùng thử, có quyền truy cập Drive API. Nên dùng môi trường local hoặc tài khoản Google chuyên để thử nghiệm, cùng một tệp không chứa dữ liệu nhạy cảm; tránh đổi cấu hình kho hoặc xóa tài liệu trong Drive đang dùng thật.
+
+1. Hoàn tất cấu hình OAuth theo mục **Kết nối Google Lịch và Google Drive** ở trên. Dùng đúng callback URI hiển thị trong phần **Cấu hình Google Cloud riêng của bạn**; callback này kết thúc bằng `/auth/google/callback`, khác callback đăng nhập Google kết thúc bằng `/api/auth/google/callback`.
+2. Đăng nhập NexusOffice bằng tài khoản có quyền **Văn bản**, mở **Google Lịch & Drive**, chọn **Kết nối Google** và cấp quyền. Xác nhận trang hiển thị đúng email Google cần thử. Nếu Drive API chưa bật trong Google Cloud, hãy bật trước khi kết nối lại.
+3. Mở **Thư viện tài liệu** bằng tài khoản có quyền **Văn bản**. Nếu đây là môi trường thử mới và kho chưa được thiết lập, chọn **Dùng Drive làm kho tài liệu**. Thao tác này đặt tài khoản Google hiện đang kết nối làm chủ kho; không thực hiện trên môi trường thật nếu không định thay đổi tài khoản sở hữu kho.
+4. Tải lên một tệp PDF/TXT nhỏ hơn 10 MB. Bảng nhận diện phải hiện trước khi lưu; kiểm tra thông tin và bấm **Xác nhận & tải lên**. Nếu AI nhận diện đủ bốn phần, tên lưu theo cấu trúc chuẩn; nếu thiếu, vẫn có thể xác nhận và tệp giữ tên gốc.
+5. Kiểm tra tệp xuất hiện trong danh sách NexusOffice và trong thư mục `NexusOffice - Thư viện tài liệu` trên Google Drive. Mở hoặc tải tệp từ thư viện để xác nhận nội dung. Có thể tải lại cùng tên chuẩn để kiểm tra hệ thống báo trùng; chỉ thử xóa với tệp thử nghiệm và xác nhận tệp được chuyển vào Thùng rác Drive.
+
+Nếu kết nối báo hết hạn, hãy kết nối lại đúng tài khoản Google đang sở hữu kho. Nếu kết nối thành công nhưng chưa tải được tệp, kiểm tra kho đã được bật ở bước 3 và quyền Drive đã được cấp. Tệp mới có thể nằm trong thư mục nhóm con trên Drive.
+
+### Hướng dẫn kiểm thử Thư viện tài liệu & Wiki AI
+
+Thực hiện trong `/documents` sau khi đăng nhập bằng tài khoản được cấp cả hai quyền **Văn bản** và **Trợ lý AI**, đồng thời kho Google Drive đã sẵn sàng. Không dùng trang `/demo` để kiểm tra vì trang đó dùng dữ liệu mô phỏng. Chuẩn bị một tài liệu thử không chứa thông tin nhạy cảm, có vài sự kiện cụ thể để đối chiếu câu trả lời.
+
+1. **Nạp tài liệu:** tải lên PDF có lớp chữ, DOCX hoặc TXT nhỏ hơn 10 MB. Kiểm tra bảng nhận diện, bấm **Xác nhận & tải lên**, rồi chọn tài liệu trong danh sách. Thử một bản scan riêng nếu cần kiểm tra OCR; kết quả chi tiết cho biết số trang đã OCR. OCR tiếng Việt cần cấu hình `OCR_TESSDATA_DIR` với `vie.traineddata` và `eng.traineddata`.
+2. **Kiểm tra nội dung và phân loại:** trong phần chi tiết, kiểm tra tên, danh mục, nội dung trích xuất và thông tin lưu trên Google Drive. Với tài liệu trên Drive, quản lý có thể dùng **Đọc lại tệp trên Drive** để chạy lại việc đọc và phân loại; kiểm tra tệp vẫn nằm trong cùng thư mục Drive.
+3. **Kiểm tra tóm tắt:** bấm **Tạo tóm tắt AI** và so sánh kết quả với nội dung nguồn. Tải lại trang hoặc chọn lại tài liệu để xác nhận tóm tắt vẫn được lưu.
+4. **Kiểm tra Wiki AI:** ở mục **Trợ lý hỏi đáp kho tài liệu**, hỏi một câu có đáp án rõ ràng trong tài liệu vừa nạp. Kết quả cần có trích dẫn nguồn; bấm tên nguồn để mở đúng tài liệu. Chọn tài liệu rồi bật **Chỉ hỏi tài liệu đang chọn** để kiểm tra phạm vi tìm kiếm chỉ giới hạn ở tài liệu đó.
+5. **Kiểm tra câu hỏi không có căn cứ:** hỏi một nội dung không xuất hiện trong tài liệu. Hệ thống cần báo chưa tìm thấy căn cứ phù hợp, không đưa ra câu trả lời như thể đã được tài liệu xác nhận.
+
+`GEMINI_API_KEY` cần có trên máy chủ nếu muốn kiểm tra câu trả lời và tóm tắt do Gemini tạo; khi chưa cấu hình, phần hỏi đáp vẫn có thể trả các đoạn nguồn ở chế độ trích dẫn. Nếu tài liệu không xuất hiện trong kết quả, kiểm tra tài liệu đã được xác nhận lưu, có nội dung trích xuất, và người dùng có đủ hai quyền **Văn bản** cùng **Trợ lý AI**.
+
 ### Luồng Google Calendar Desktop đã có
 
 Đặt OAuth client file loại Desktop (`credentials.json`) ở thư mục dự án, bật Google Calendar API cho project Google Cloud và cấu hình OAuth consent screen. Mỗi người dùng đăng nhập vào ứng dụng rồi mở `/meetings`, chọn **Kết nối Google Calendar**; ứng dụng mở cửa sổ Google riêng để đăng nhập và cấp quyền Calendar. Cho phép cửa sổ bật lên nếu trình duyệt chặn popup. Sau khi cấp quyền, đóng cửa sổ xác nhận và quay lại ứng dụng; nút tạo sự kiện và link Meet sẽ được bật. Token được lưu riêng theo từng tài khoản ứng dụng trong `google_tokens/` (đã được ignore bởi Git). Thời gian cuộc họp dùng múi giờ `Asia/Ho_Chi_Minh`. Nếu màn hình đồng ý OAuth đang ở chế độ kiểm thử, thêm từng tài khoản Google vào danh sách test users. Không đưa `credentials.json` hoặc token trong `google_tokens/` lên Git hay gửi cho người khác.

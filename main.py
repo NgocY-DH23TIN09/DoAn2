@@ -88,7 +88,7 @@ async def enforce_api_permissions(request: Request, call_next):
         module = "tasks"
     elif path.startswith("/api/v1/meetings") or path.startswith("/api/meetings"):
         module = "meetings"
-    elif "/documents/storage" in path or path.startswith("/api/v1/google") or path.startswith("/api/google"):
+    elif "/documents/storage" in path:
         module = "document_archive"
     elif "/documents" in path:
         module = "documents"

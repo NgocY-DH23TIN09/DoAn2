@@ -40,6 +40,10 @@ def workspace_user(monkeypatch, tmp_path):
         })
         assert registration.is_success
         user_id = registration.json()["id"]
+        users_collection.update_one({"_id": ObjectId(user_id)}, {"$set": {"permissions": {
+            "document_archive": ["view", "add"],
+            "meetings": ["view", "add", "edit", "delete"],
+        }}})
         try:
             login = client.post("/api/auth/login", json={"username": username, "password": "WorkspaceTest@123"})
             headers = {"Authorization": f"Bearer {login.json()['access_token']}"}

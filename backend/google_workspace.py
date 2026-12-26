@@ -14,7 +14,7 @@ from uuid import uuid4
 import httplib2
 import requests
 from cryptography.fernet import Fernet, InvalidToken
-from google.auth.exceptions import GoogleAuthError
+from google.auth.exceptions import GoogleAuthError, RefreshError
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2.credentials import Credentials
 from google_auth_httplib2 import AuthorizedHttp
@@ -310,10 +310,42 @@ def get_service(
     if not credentials.valid:
         try:
             credentials.refresh(GoogleAuthRequest())
+        except RefreshError as exc:
+            error_text = str(exc).lower()
+            known_markers = ("invalid_grant", "invalid_client", "expired", "revoked")
+            reason = next((marker for marker in known_markers if marker in error_text), "unknown")
+            permanent = reason != "unknown"
+            logger.warning(
+                "Google Workspace token refresh failed (type=RefreshError, permanent=%s, reason=%s).",
+                permanent,
+                reason,
+            )
+            if permanent:
+                disconnect_connection(user_id)
+            raise GoogleWorkspaceError(
+                "Quyền Google đã hết hạn, bị thu hồi hoặc OAuth client không hợp lệ. Hãy kết nối lại tài khoản."
+                if permanent
+                else "Không làm mới được quyền Google. Hãy thử kết nối lại.",
+                409,
+            ) from exc
         except GoogleAuthError as exc:
-            logger.warning("Google Workspace token refresh failed (%s).", type(exc).__name__)
-            status = 502 if exc.retryable else 409
-            raise GoogleWorkspaceError("Không làm mới được quyền Google. Hãy thử kết nối lại.", status) from exc
+            error_text = str(exc).lower()
+            permanent = any(marker in error_text for marker in (
+                "invalid_grant", "invalid_client", "expired", "revoked",
+            ))
+            logger.warning(
+                "Google Workspace token refresh failed (type=%s, permanent=%s).",
+                type(exc).__name__, permanent,
+            )
+            if permanent:
+                disconnect_connection(user_id)
+            status = 409 if permanent else (502 if getattr(exc, "retryable", False) else 409)
+            detail = (
+                "Quyền Google đã hết hạn hoặc bị thu hồi. Hãy kết nối lại tài khoản."
+                if permanent
+                else "Không làm mới được quyền Google. Hãy thử kết nối lại."
+            )
+            raise GoogleWorkspaceError(detail, status) from exc
         result = google_workspace_collection.update_one(
             {"_id": user_id, "connection.id": connection["id"], "connection.credentials": connection["credentials"]},
             {"$set": {"connection.credentials": _seal_credentials(credentials)}},

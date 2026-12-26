@@ -61,10 +61,13 @@ def provider_config(key: str) -> Provider:
             "https://graph.microsoft.com/v1.0/me", "openid email profile User.Read",
         )
     prefix = key.upper()
+    client_secret = os.getenv(f"{prefix}_CLIENT_SECRET", "").strip()
+    if "replace_with" in client_secret.lower():
+        client_secret = ""
     return Provider(
         key, label, authorize_url, token_url, profile_url, scope,
         os.getenv(f"{prefix}_CLIENT_ID", "").strip(),
-        os.getenv(f"{prefix}_CLIENT_SECRET", "").strip(),
+        client_secret,
         os.getenv(f"{prefix}_REDIRECT_URI", f"http://127.0.0.1:8000/api/auth/{key}/callback").strip(),
     )
 

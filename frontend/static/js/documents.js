@@ -613,7 +613,7 @@ async function processUploadQueue() {
     }
 
     const file = uploadQueue[uploadQueueIndex];
-    status.textContent = `Đang đọc, phân loại và lưu ${file.name} (${uploadQueueIndex + 1}/${uploadQueue.length})…`;
+    status.textContent = `Đang đọc và phân tích ${file.name} (${uploadQueueIndex + 1}/${uploadQueue.length})…`;
     button.disabled = true;
     const formData = new FormData();
     formData.append("file", file);

@@ -241,6 +241,30 @@ def drive_library(monkeypatch):
             settings_collection.delete_many({"_id": {"$regex": f"^{key}(:|$)"}})
 
 
+def upload_and_confirm_document(client, headers, filename, payload):
+    pending = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        files={"file": (filename, payload)},
+    )
+    assert pending.status_code == 202, pending.text
+    details = pending.json()
+    assert details["needs_confirmation"]
+    return client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        data={
+            "confirmed": "true",
+            "sequence_number": details["sequence_number"],
+            "document_number": details["document_number"],
+            "document_type_code": details["document_type_code"],
+            "issuing_unit": details["issuing_unit"],
+            "document_title": details["document_title"],
+        },
+        files={"file": (filename, payload)},
+    )
+
+
 @pytest.mark.parametrize("owner_role", ["admin", "manager"])
 def test_admin_and_manager_can_activate_drive_and_manager_can_upload(drive_library, owner_role):
     client, admin_headers, _, _ = drive_library
@@ -281,10 +305,11 @@ def test_admin_and_manager_can_activate_drive_and_manager_can_upload(drive_libra
                 assert not status.json()["show_google_link"]
                 assert client.post("/api/v1/documents/storage", headers=headers).status_code == 409
 
-        uploaded = client.post(
-            "/api/v1/documents/upload",
-            headers=manager_headers,
-            files={"file": ("policy.txt", b"QUYET DINH\nNoi dung tai lieu kiem thu.")},
+        uploaded = upload_and_confirm_document(
+            client,
+            manager_headers,
+            "policy.txt",
+            b"QUYET DINH\nNoi dung tai lieu kiem thu.",
         )
         manual = client.post(
             "/api/documents/",
@@ -322,7 +347,7 @@ def test_library_creates_group_and_renames_uploads_from_both_forms(drive_library
     assert client.post("/api/v1/documents/storage", headers=headers).json()["folder_url"] == storage["folder_url"]
 
     payload = "QUYẾT ĐỊNH\nChủ đề: Vận hành mạng nội bộ\nVề việc giao nhiệm vụ".encode()
-    uploaded = client.post("/api/v1/documents/upload", headers=headers, files={"file": ("raw.txt", payload)})
+    uploaded = upload_and_confirm_document(client, headers, "raw.txt", payload)
     assert uploaded.status_code == 200
     first = uploaded.json()
     manual = client.post("/api/documents/", headers=headers, data={
@@ -384,6 +409,61 @@ def test_upload_needs_full_name_confirmation_and_allows_confirmed_absent_documen
     assert confirmed.status_code == 200
     assert confirmed.json()["file_name"] == "01-BB-ĐH NCT-Biên bản họp.txt"
     assert confirmed.json()["document_number"] == ""
+    assert len([record for record in records.values() if record.get("appProperties")]) == 1
+
+
+def test_every_upload_requires_confirmation_even_with_complete_confident_analysis(
+    drive_library, document_manager_headers, monkeypatch,
+):
+    from backend.routers import documents as documents_router
+
+    client, admin_headers, records, _ = drive_library
+    headers = document_manager_headers
+    assert client.post("/api/v1/documents/storage", headers=admin_headers).is_success
+    real_analyze_document = documents_router.analyze_document
+
+    def confident_analysis(*args, **kwargs):
+        result = real_analyze_document(*args, **kwargs)
+        return replace(
+            result,
+            sequence_number="1",
+            document_number="1/QĐ/2026",
+            document_type_code="QĐ",
+            issuing_unit="ĐH NCT",
+            document_title="Thành lập hội đồng",
+            confidence=0.99,
+            uncertain_fields=(),
+        )
+
+    monkeypatch.setattr(documents_router, "analyze_document", confident_analysis)
+    filename = f"confident-{uuid4().hex[:8]}.txt"
+    payload = b"QUYET DINH\nNoi dung."
+    pending = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        files={"file": (filename, payload)},
+    )
+
+    assert pending.status_code == 202
+    assert pending.json()["proposed_filename"] == "01-QĐ-ĐH NCT-Thành lập hội đồng.txt"
+    assert not any(record.get("appProperties") for record in records.values())
+
+    confirmed = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        data={
+            "confirmed": "true",
+            "sequence_number": pending.json()["sequence_number"],
+            "document_number": pending.json()["document_number"],
+            "document_type_code": pending.json()["document_type_code"],
+            "issuing_unit": pending.json()["issuing_unit"],
+            "document_title": pending.json()["document_title"],
+        },
+        files={"file": (filename, payload)},
+    )
+
+    assert confirmed.status_code == 200
+    assert confirmed.json()["file_name"] == pending.json()["proposed_filename"]
     assert len([record for record in records.values() if record.get("appProperties")]) == 1
 
 
@@ -519,23 +599,14 @@ def test_upload_rejects_duplicate_standard_name_before_saving_second_file(
     monkeypatch.setattr(documents_router, "analyze_document", count_analysis_calls)
     filename = "same-name.txt"
     payload = b"QUYET DINH\nNoi dung."
-    first = client.post(
-        "/api/v1/documents/upload",
-        headers=headers,
-        files={"file": (filename, payload)},
-    )
+    first = upload_and_confirm_document(client, headers, filename, payload)
     assert first.status_code == 200
-    assert analysis_calls == 1
     uploaded_file_count = len([record for record in records.values() if record.get("appProperties")])
 
-    duplicate = client.post(
-        "/api/v1/documents/upload",
-        headers=headers,
-        files={"file": (filename, payload)},
-    )
+    duplicate = upload_and_confirm_document(client, headers, filename, payload)
 
     assert duplicate.status_code == 409
-    assert analysis_calls == 2
+    assert analysis_calls == 4
     assert len([record for record in records.values() if record.get("appProperties")]) == uploaded_file_count
 
 
@@ -554,8 +625,8 @@ def test_admin_delete_moves_only_selected_file_to_trash(drive_library):
     client, headers, records, _ = drive_library
     assert client.post("/api/v1/documents/storage", headers=headers).is_success
     payload = b"QUYET DINH\nChu de: Van hanh mang noi bo\nCan cu."
-    first = client.post("/api/v1/documents/upload", headers=headers, files={"file": ("first.txt", payload)}).json()
-    second = client.post("/api/v1/documents/upload", headers=headers, files={"file": ("second.txt", payload)}).json()
+    first = upload_and_confirm_document(client, headers, "first.txt", payload).json()
+    second = upload_and_confirm_document(client, headers, "second.txt", payload).json()
     first_record = documents_collection.find_one({"_id": ObjectId(first["id"])})
     second_record = documents_collection.find_one({"_id": ObjectId(second["id"])})
     first_file_id = first_record["drive_file"]["id"]
@@ -576,10 +647,11 @@ def test_admin_delete_moves_only_selected_file_to_trash(drive_library):
 def test_library_status_counts_drive_files_and_nested_folders(drive_library):
     client, headers, records, _ = drive_library
     assert client.post("/api/v1/documents/storage", headers=headers).is_success
-    uploaded = client.post(
-        "/api/v1/documents/upload",
-        headers=headers,
-        files={"file": ("counted.txt", b"QUYET DINH\nChu de: Van hanh noi bo\nCan cu.")},
+    uploaded = upload_and_confirm_document(
+        client,
+        headers,
+        "counted.txt",
+        b"QUYET DINH\nChu de: Van hanh noi bo\nCan cu.",
     ).json()
     document = documents_collection.find_one({"_id": ObjectId(uploaded["id"])})
     group_id = document["drive_file"]["folder_id"]
@@ -626,7 +698,7 @@ def test_drive_library_view_excludes_local_documents_but_general_list_keeps_them
 def test_library_reads_current_drive_filename_and_downloads_by_same_id(drive_library):
     client, headers, records, _ = drive_library
     assert client.post("/api/v1/documents/storage", headers=headers).is_success
-    upload = client.post("/api/v1/documents/upload", headers=headers, files={"file": ("ban-dau.txt", b"QUYET DINH\nCan cu")})
+    upload = upload_and_confirm_document(client, headers, "ban-dau.txt", b"QUYET DINH\nCan cu")
     assert upload.is_success
     document = upload.json()
     stored = documents_collection.find_one({"_id": ObjectId(document["id"])})
@@ -662,7 +734,7 @@ def test_library_reads_current_drive_filename_and_downloads_by_same_id(drive_lib
 def test_drive_scan_removes_record_when_file_is_missing(drive_library):
     client, headers, records, _ = drive_library
     assert client.post("/api/v1/documents/storage", headers=headers).is_success
-    upload = client.post("/api/v1/documents/upload", headers=headers, files={"file": ("missing.txt", b"QUYET DINH\nNoi dung")})
+    upload = upload_and_confirm_document(client, headers, "missing.txt", b"QUYET DINH\nNoi dung")
     assert upload.is_success
     document_id = upload.json()["id"]
     stored = documents_collection.find_one({"_id": ObjectId(document_id)})
@@ -685,7 +757,7 @@ def test_word_preview_reads_stored_attachment_in_document_order(drive_library):
     word.add_paragraph("Kết thúc.")
     payload = BytesIO()
     word.save(payload)
-    uploaded = client.post("/api/v1/documents/upload", headers=headers, files={"file": ("word.docx", payload.getvalue())})
+    uploaded = upload_and_confirm_document(client, headers, "word.docx", payload.getvalue())
     assert uploaded.is_success
     document = uploaded.json()
     assert "Kết thúc." in document["content"]
@@ -713,7 +785,7 @@ def test_reanalyze_scan_updates_summary_and_moves_same_drive_file(drive_library,
     monkeypatch.setattr(documents_router, "extract_text_from_file", lambda _: {
         "text": "", "page_count": 2, "ocr_pages": 0, "method": None, "warnings": ["Chưa đọc được chữ"],
     })
-    upload = client.post("/api/v1/documents/upload", headers=headers, files={"file": ("qd.pdf", raw_pdf)})
+    upload = upload_and_confirm_document(client, headers, "qd.pdf", raw_pdf)
     assert upload.is_success
     before = upload.json()
     assert before["storage_category"] == "Cần phân loại" and before["ai_summary"] is None

@@ -575,15 +575,7 @@ async def upload_document(
     }
     metadata = _normalize_naming_metadata(metadata)
     standard_name = _standard_document_filename(metadata, Path(filename).suffix)
-    uncertain_fields = set(metadata["uncertain_fields"])
-    naming_fields = {"sequence_number", "document_type_code", "issuing_unit", "document_title"}
-    needs_confirmation = not confirmed and (
-        not standard_name
-        or not metadata["document_number"]
-        or metadata["confidence"] < 0.75
-        or bool(uncertain_fields & (naming_fields | {"document_number"}))
-    )
-    if needs_confirmation:
+    if not confirmed:
         return JSONResponse(
             status_code=202,
             content={
@@ -597,7 +589,7 @@ async def upload_document(
                 "document_title": metadata["document_title"],
                 "confidence": metadata["confidence"],
                 "uncertain_fields": metadata["uncertain_fields"],
-                "message": "Thiếu hoặc không chắc chắn một số thông tin. Vui lòng xác nhận trước khi lưu.",
+                "message": "Vui lòng kiểm tra thông tin nhận diện và xác nhận trước khi lưu.",
             },
         )
 

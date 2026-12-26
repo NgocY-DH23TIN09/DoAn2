@@ -60,7 +60,8 @@ document.addEventListener("DOMContentLoaded", () => {
         .then(user => {
             canReviewDocuments = ["admin", "manager"].includes(user?.role) &&
                 user.permissions?.includes("documents") && user.permissions?.includes("assistant");
-            canDeleteDocuments = user?.role === "admin";
+            canDeleteDocuments = user?.role === "admin" ||
+                (user?.role === "manager" && user.permissions?.includes("documents"));
             updateProposalControls();
             updateDeleteDocumentControl();
         }).catch(() => {
@@ -246,7 +247,7 @@ function updateDeleteDocumentControl() {
     deleteButton.hidden = !canDeleteDocuments || !isDriveDocument;
     permissionHint.hidden = canDeleteDocuments || !isDriveDocument;
     permissionHint.textContent = isDriveDocument
-        ? "Chỉ tài khoản quản trị mới có quyền xóa tài liệu."
+        ? "Chỉ Admin hoặc Quản lý có quyền xóa tài liệu."
         : "";
 }
 

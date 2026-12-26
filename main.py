@@ -112,6 +112,7 @@ async def enforce_api_permissions(request: Request, call_next):
                     module == "employees"
                     or path.startswith("/api/v1/settings")
                     or path == "/api/v1/documents/storage"
+                    or (request.method == "DELETE" and path.startswith("/api/v1/documents/"))
                 ):
                     return await call_next(request)
                 return JSONResponse(status_code=403, content={"detail": "Tài khoản Admin chỉ được quản trị tài khoản và phân quyền."})

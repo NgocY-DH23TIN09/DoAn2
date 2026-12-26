@@ -261,6 +261,14 @@ def test_admin_and_manager_can_activate_drive_and_manager_can_upload(drive_libra
             data={"title": "Văn bản đính kèm", "doc_number": f"QA-{uuid4().hex}", "doc_type": "internal"},
             files={"file": ("minutes.txt", b"BIEN BAN\nNoi dung hop kiem thu.")},
         )
+        manager_delete = client.delete(
+            f"/api/v1/documents/{uploaded.json()['id']}",
+            headers=manager_headers,
+        )
+        admin_delete = client.delete(
+            f"/api/v1/documents/{manual.json()['id']}",
+            headers=admin_headers,
+        )
     finally:
         users_collection.delete_one({"_id": user["_id"]})
 
@@ -268,6 +276,10 @@ def test_admin_and_manager_can_activate_drive_and_manager_can_upload(drive_libra
     assert uploaded.json()["storage_provider"] == "google_drive"
     assert manual.status_code == 200
     assert manual.json()["storage_provider"] == "google_drive"
+    assert manager_delete.status_code == 200
+    assert manager_delete.json()["deleted_document"]
+    assert admin_delete.status_code == 200
+    assert admin_delete.json()["deleted_document"]
 
 
 def test_library_creates_group_and_renames_uploads_from_both_forms(drive_library):

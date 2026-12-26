@@ -35,7 +35,10 @@ _require_documents_module = require_module("documents")
 
 
 def _require_documents_access(request: Request, current_user: dict = Depends(get_current_user)):
-    if request.url.path == "/api/v1/documents/storage" and current_user.get("role") == "admin":
+    if current_user.get("role") == "admin" and (
+        request.url.path == "/api/v1/documents/storage"
+        or (request.method == "DELETE" and request.url.path.startswith("/api/v1/documents/"))
+    ):
         return current_user
     return _require_documents_module(current_user)
 
@@ -385,7 +388,7 @@ def update_document(doc_id: str, payload: DocumentUpdate, current_user: dict = D
 
 
 @router.delete("/api/v1/documents/{doc_id}")
-def delete_document_and_drive_file(doc_id: str, current_user: dict = Depends(require_roles("admin"))):
+def delete_document_and_drive_file(doc_id: str, current_user: dict = Depends(require_roles("admin", "manager"))):
     if not current_user.get("is_active", True):
         raise HTTPException(status_code=403, detail="Tài khoản đã bị khóa.")
     if not ObjectId.is_valid(doc_id):

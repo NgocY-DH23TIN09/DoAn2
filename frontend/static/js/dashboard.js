@@ -490,9 +490,18 @@ async function exportReportsXlsx() {
 }
 
 async function loadReports() {
-    const res = await fetch("/api/v1/reports/overview", { headers: getAuthHeaders() });
-    if (!res.ok) return;
-    const data = await res.json();
+    const status = document.getElementById("reportsStatus");
+    status.textContent = "";
+    status.classList.add("hidden");
+    let data;
+    try {
+        const response = await fetch("/api/v1/reports/overview", { headers: getAuthHeaders() });
+        data = await requireSuccessfulResponse(response, "Không tải được báo cáo thống kê.");
+    } catch (error) {
+        status.textContent = error instanceof Error ? error.message : String(error);
+        status.classList.remove("hidden");
+        return;
+    }
     const k = data.kpis;
     const t = data.task_breakdown || { todo: 0, in_progress: 0, done: 0 };
 
@@ -541,11 +550,11 @@ async function loadReports() {
         taskDocChartInstance = new Chart(taskCtx, {
             type: "bar",
             data: {
-                labels: ["Chờ làm (Todo)", "Đang làm", "Hoàn thành", "VB Chờ duyệt", "VB Đã duyệt"],
+                labels: ["Chờ làm (Todo)", "Đang làm", "Hoàn thành", "VB Chờ duyệt", "VB Đã duyệt", "VB Từ chối"],
                 datasets: [{
                     label: "Số lượng",
-                    data: [t.todo, t.in_progress, t.done, k.pending_documents, k.approved_documents],
-                    backgroundColor: ["#94a3b8", "#3b82f6", "#10b981", "#f59e0b", "#6366f1"],
+                    data: [t.todo, t.in_progress, t.done, k.pending_documents, k.approved_documents, k.rejected_documents],
+                    backgroundColor: ["#94a3b8", "#3b82f6", "#10b981", "#f59e0b", "#6366f1", "#ef4444"],
                     borderRadius: 6
                 }]
             },

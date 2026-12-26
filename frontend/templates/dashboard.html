@@ -420,6 +420,7 @@
 
            <!-- 5. TAB BÁO CÁO THỐNG KÊ (CÓ BIỂU ĐỒ TRỰC QUAN) -->
          <div id="tab-reports" class="tab-content hidden space-y-6">
+             <p id="reportsStatus" role="status" class="hidden rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"></p>
              <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="reportKpiCards"></div>
              <button type="button" onclick="exportReportsCsv()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
                  Xuất báo cáo CSV
@@ -570,7 +571,7 @@
     </aside>
 
     <script src="/static/js/document-download.js"></script>
-    <script src="/static/js/dashboard.js?v=5"></script>
+    <script src="/static/js/dashboard.js?v=7"></script>
     <script>
         if (window.lucide) { lucide.createIcons(); }
         loadCurrentUser();

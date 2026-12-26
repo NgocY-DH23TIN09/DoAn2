@@ -82,6 +82,50 @@ def test_module_permissions_and_role_ceiling(client):
         settings_collection.delete_one({"_id": "global_config"})
 
 
+def test_reports_group_blank_departments_as_unassigned(client):
+    user, headers = account("manager", department="  ")
+    try:
+        response = client.get("/api/v1/reports/overview", headers=headers)
+        assert response.status_code == 200
+        departments = response.json()["employees_by_department"]
+        counts = {item["department"]: item["count"] for item in departments}
+        assert "" not in counts
+        assert counts["Chưa phân phòng"] >= 1
+    finally:
+        users_collection.delete_one({"_id": user["_id"]})
+
+
+def test_reports_include_rejected_documents_in_status_breakdown(client):
+    user, headers = account("manager")
+    statuses = ("pending", "approved", "rejected")
+    document_ids = []
+    try:
+        before = client.get("/api/v1/reports/overview", headers=headers)
+        assert before.status_code == 200
+        before_kpis = before.json()["kpis"]
+        document_ids = [
+            documents_collection.insert_one({
+                "status": status,
+                "creator_id": str(user["_id"]),
+                "doc_number": uuid4().hex,
+            }).inserted_id
+            for status in statuses
+        ]
+
+        after = client.get("/api/v1/reports/overview", headers=headers)
+
+        assert after.status_code == 200
+        after_kpis = after.json()["kpis"]
+        assert after_kpis["total_documents"] == before_kpis["total_documents"] + len(statuses)
+        assert after_kpis["pending_documents"] == before_kpis["pending_documents"] + 1
+        assert after_kpis["approved_documents"] == before_kpis["approved_documents"] + 1
+        assert after_kpis["rejected_documents"] == before_kpis["rejected_documents"] + 1
+    finally:
+        if document_ids:
+            documents_collection.delete_many({"_id": {"$in": document_ids}})
+        users_collection.delete_one({"_id": user["_id"]})
+
+
 def test_blocked_token_is_denied_by_shared_dependency(client):
     user, headers = account("employee")
     assert client.get("/api/auth/me", headers=headers).is_success
@@ -381,12 +425,20 @@ def test_report_exports_return_downloadable_files(client):
     assert "text/csv" in csv_response.headers["content-type"]
     assert "bao-cao-nexusoffice.csv" in csv_response.headers["content-disposition"]
     assert "Nhân viên" in csv_response.text
+    assert "Biên bản cuộc họp" in csv_response.text
 
     xlsx_response = client.get("/api/v1/reports/export/xlsx", headers=headers)
     assert xlsx_response.status_code == 200
     assert "spreadsheetml.sheet" in xlsx_response.headers["content-type"]
     assert "bao-cao-nexusoffice.xlsx" in xlsx_response.headers["content-disposition"]
     assert xlsx_response.content[:2] == b"PK"
+    from openpyxl import load_workbook
+    workbook = load_workbook(BytesIO(xlsx_response.content), read_only=True)
+    assert any(
+        row[0] == "Biên bản cuộc họp"
+        for row in workbook.active.iter_rows(min_row=2, values_only=True)
+    )
+    workbook.close()
 
 
 def test_two_step_approval_and_meeting_action_create_task(client):

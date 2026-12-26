@@ -53,6 +53,9 @@ def test_naming_metadata_normalizes_standard_document_fields():
     assert metadata["document_type_code"] == "QĐ"
     assert metadata["issuing_unit"] == "RAI - ĐH NCT"
     assert metadata["document_title"] == "Thành lập hội đồng"
+    assert documents_router._normalize_naming_metadata({
+        "document_type_code": "Bản án",
+    })["document_type_code"] == "BA"
 
 
 def test_standard_filename_requires_all_standard_fields():
@@ -384,12 +387,12 @@ def test_upload_needs_full_name_confirmation_and_allows_confirmed_absent_documen
     assert len([record for record in records.values() if record.get("appProperties")]) == 1
 
 
-def test_confirmed_upload_uses_recognized_title_when_standard_fields_are_missing(
+def test_confirmed_upload_requires_all_standard_fields_and_saves_confirmed_name(
     drive_library, document_manager_headers, monkeypatch,
 ):
     from backend.routers import documents as documents_router
 
-    client, admin_headers, _, _ = drive_library
+    client, admin_headers, records, _ = drive_library
     headers = document_manager_headers
     assert client.post("/api/v1/documents/storage", headers=admin_headers).is_success
     real_analyze_document = documents_router.analyze_document
@@ -415,9 +418,9 @@ def test_confirmed_upload_uses_recognized_title_when_standard_fields_are_missing
         files={"file": (filename, payload)},
     )
     assert pending.status_code == 202
-    assert pending.json()["proposed_filename"] == "Tranh chấp hợp đồng Logistics.pdf"
+    assert pending.json()["proposed_filename"] is None
 
-    confirmed = client.post(
+    incomplete = client.post(
         "/api/v1/documents/upload",
         headers=headers,
         data={
@@ -426,21 +429,38 @@ def test_confirmed_upload_uses_recognized_title_when_standard_fields_are_missing
         },
         files={"file": (filename, payload)},
     )
+    assert incomplete.status_code == 422
+    assert "đủ số thứ tự" in incomplete.json()["detail"]
+    assert not any(record.get("appProperties") for record in records.values())
+
+    confirmed = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        data={
+            "confirmed": "true",
+            "sequence_number": "15",
+            "document_number": "15/2019/KDTM-ST",
+            "document_type_code": "Bản án",
+            "issuing_unit": "Tòa án nhân dân huyện Lạc Sơn",
+            "document_title": "Tranh chấp hợp đồng Logistics",
+        },
+        files={"file": (filename, payload)},
+    )
 
     assert confirmed.status_code == 200
-    assert confirmed.json()["file_name"] == "Tranh chấp hợp đồng Logistics.pdf"
+    assert confirmed.json()["file_name"] == "15-BA-Tòa án nhân dân huyện Lạc Sơn-Tranh chấp hợp đồng Logistics.pdf"
     assert confirmed.json()["title"] == "Tranh chấp hợp đồng Logistics"
-    assert confirmed.json()["sequence_number"] == ""
-    assert confirmed.json()["document_type_code"] == ""
-    assert confirmed.json()["issuing_unit"] == ""
+    assert confirmed.json()["sequence_number"] == "15"
+    assert confirmed.json()["document_type_code"] == "BA"
+    assert confirmed.json()["issuing_unit"] == "Tòa án nhân dân huyện Lạc Sơn"
 
 
-def test_confirmed_upload_keeps_original_filename_when_title_is_unrecognized(
+def test_confirmed_upload_rejects_when_standard_fields_are_unrecognized(
     drive_library, document_manager_headers, monkeypatch,
 ):
     from backend.routers import documents as documents_router
 
-    client, admin_headers, _, _ = drive_library
+    client, admin_headers, records, _ = drive_library
     headers = document_manager_headers
     assert client.post("/api/v1/documents/storage", headers=admin_headers).is_success
     real_analyze_document = documents_router.analyze_document
@@ -466,7 +486,7 @@ def test_confirmed_upload_keeps_original_filename_when_title_is_unrecognized(
         files={"file": (filename, payload)},
     )
     assert pending.status_code == 202
-    assert pending.json()["proposed_filename"] == filename
+    assert pending.json()["proposed_filename"] is None
 
     confirmed = client.post(
         "/api/v1/documents/upload",
@@ -475,9 +495,9 @@ def test_confirmed_upload_keeps_original_filename_when_title_is_unrecognized(
         files={"file": (filename, payload)},
     )
 
-    assert confirmed.status_code == 200
-    assert confirmed.json()["file_name"] == filename
-    assert confirmed.json()["title"] == Path(filename).stem
+    assert confirmed.status_code == 422
+    assert "đủ số thứ tự" in confirmed.json()["detail"]
+    assert not any(record.get("appProperties") for record in records.values())
 
 
 def test_upload_rejects_duplicate_standard_name_before_saving_second_file(

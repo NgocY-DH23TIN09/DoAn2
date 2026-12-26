@@ -638,7 +638,6 @@ async function processUploadQueue() {
             confirmation.classList.remove("hidden");
             status.textContent = `${data.message} (${uploadQueueIndex + 1}/${uploadQueue.length})`;
             button.textContent = "Xác nhận & tải lên";
-            button.disabled = false;
             return;
         }
         if (response.ok) {
@@ -682,22 +681,28 @@ function updateUploadNamePreview() {
         "biên bản": "BB", "bien ban": "BB", "bb": "BB",
         "thông báo": "TB", "thong bao": "TB", "tb": "TB",
         "kế hoạch": "KH", "ke hoach": "KH", "kh": "KH",
-        "báo cáo": "BC", "bao cao": "BC", "bc": "BC"
+        "báo cáo": "BC", "bao cao": "BC", "bc": "BC",
+        "bản án": "BA", "ban an": "BA", "ba": "BA"
     };
     const typeRawFolded = typeRaw.toLocaleLowerCase("vi");
     const typeKey = typeRawFolded.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const type = typeMap[typeRawFolded] || typeMap[typeKey] || typeRaw.toUpperCase();
-    const unit = (document.getElementById("confirmIssuingUnit")?.value || "").trim().replace(/[<>:"/\\|?*\x00-\x1f]+/g, "-");
-    const title = (document.getElementById("confirmDocumentTitle")?.value || "").trim().replace(/[<>:"/\\|?*\x00-\x1f]+/g, "-");
+    const normalizeNamePart = value => value.trim()
+        .replace(/[<>:"/\\|?*\x00-\x1f]+/g, "-")
+        .replace(/\s+/g, " ")
+        .replace(/^[ .-]+|[ .-]+$/g, "");
+    const unit = normalizeNamePart(document.getElementById("confirmIssuingUnit")?.value || "");
+    const title = normalizeNamePart(document.getElementById("confirmDocumentTitle")?.value || "");
     const parts = [sequenceNormalized, type, unit, title];
     const preview = document.getElementById("confirmProposedName");
     const pendingName = pendingUploadConfirmation?.file?.name || "";
-    const extension = pendingName.match(/\.[^.]+$/)?.[0] || "";
+    const extension = pendingName.match(/\.[^.]+$/)?.[0].toLowerCase() || "";
     const complete = parts.every(Boolean);
-    const proposedName = complete
-        ? `${parts.join("-").replace(/-{2,}/g, "-")}${extension}`
-        : title ? `${title}${extension}` : pendingName;
-    if (preview) preview.textContent = `Tên sẽ lưu: ${proposedName || "tên tệp gốc"}`;
+    const proposedName = complete ? `${parts.join("-").replace(/-{2,}/g, "-")}${extension}` : "";
+    if (preview) preview.textContent = complete
+        ? `Tên chuẩn sẽ lưu: ${proposedName}`
+        : "Chưa đủ bốn thành phần tên chuẩn. Hãy bổ sung trường còn thiếu để tiếp tục.";
+    document.getElementById("btnConfirmUpload").disabled = !complete;
 }
 
 async function uploadFiles() {
@@ -745,7 +750,6 @@ async function uploadFiles() {
                 status.textContent = message;
             }
             updateUploadNamePreview();
-            button.disabled = false;
         }
         return;
     }

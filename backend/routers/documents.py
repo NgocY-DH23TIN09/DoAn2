@@ -70,20 +70,6 @@ def _standard_document_filename(metadata: dict, extension: str) -> str | None:
     return f"{name}{extension.lower()}" if name else None
 
 
-def _confirmed_document_filename(metadata: dict, original_filename: str) -> str:
-    extension = Path(original_filename).suffix.lower()
-    standard_name = _standard_document_filename(metadata, extension)
-    if standard_name:
-        return standard_name
-
-    title = (metadata.get("document_title") or "").strip()
-    if not title:
-        return original_filename
-    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", title).strip(" .-")
-    name = re.sub(r"-{2,}", "-", name)
-    return f"{name}{extension}" if name else original_filename
-
-
 DOCUMENT_TYPE_CODES = {
     "quyet dinh": "QĐ",
     "quyết định": "QĐ",
@@ -104,6 +90,9 @@ DOCUMENT_TYPE_CODES = {
     "bao cao": "BC",
     "báo cáo": "BC",
     "bc": "BC",
+    "ban an": "BA",
+    "bản án": "BA",
+    "ba": "BA",
 }
 
 
@@ -586,7 +575,6 @@ async def upload_document(
     }
     metadata = _normalize_naming_metadata(metadata)
     standard_name = _standard_document_filename(metadata, Path(filename).suffix)
-    proposed_name = _confirmed_document_filename(metadata, filename)
     uncertain_fields = set(metadata["uncertain_fields"])
     naming_fields = {"sequence_number", "document_type_code", "issuing_unit", "document_title"}
     needs_confirmation = not confirmed and (
@@ -601,7 +589,7 @@ async def upload_document(
             content={
                 "needs_confirmation": True,
                 "original_filename": filename,
-                "proposed_filename": proposed_name,
+                "proposed_filename": standard_name,
                 "sequence_number": metadata["sequence_number"],
                 "document_number": metadata["document_number"],
                 "document_type_code": metadata["document_type_code"],
@@ -613,7 +601,12 @@ async def upload_document(
             },
         )
 
-    upload_filename = _confirmed_document_filename(metadata, filename)
+    if not standard_name:
+        raise HTTPException(
+            status_code=422,
+            detail="Cần xác nhận đủ số thứ tự, loại văn bản, đơn vị ban hành và tên tài liệu theo cấu trúc chuẩn.",
+        )
+    upload_filename = standard_name
     filename_key = _document_filename_key(upload_filename)
     try:
         name_exists = document_storage.attachment_name_exists(binding, upload_filename)

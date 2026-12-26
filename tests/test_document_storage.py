@@ -467,7 +467,7 @@ def test_every_upload_requires_confirmation_even_with_complete_confident_analysi
     assert len([record for record in records.values() if record.get("appProperties")]) == 1
 
 
-def test_confirmed_upload_requires_all_standard_fields_and_saves_confirmed_name(
+def test_confirmed_upload_uses_original_name_when_standard_fields_are_missing_and_standard_when_complete(
     drive_library, document_manager_headers, monkeypatch,
 ):
     from backend.routers import documents as documents_router
@@ -509,9 +509,13 @@ def test_confirmed_upload_requires_all_standard_fields_and_saves_confirmed_name(
         },
         files={"file": (filename, payload)},
     )
-    assert incomplete.status_code == 422
-    assert "đủ số thứ tự" in incomplete.json()["detail"]
-    assert not any(record.get("appProperties") for record in records.values())
+    assert incomplete.status_code == 200
+    assert incomplete.json()["file_name"] == filename
+    assert incomplete.json()["title"] == "Tranh chấp hợp đồng Logistics"
+    assert incomplete.json()["sequence_number"] == ""
+    assert incomplete.json()["document_type_code"] == ""
+    assert incomplete.json()["issuing_unit"] == ""
+    assert len([record for record in records.values() if record.get("appProperties")]) == 1
 
     confirmed = client.post(
         "/api/v1/documents/upload",
@@ -533,9 +537,10 @@ def test_confirmed_upload_requires_all_standard_fields_and_saves_confirmed_name(
     assert confirmed.json()["sequence_number"] == "15"
     assert confirmed.json()["document_type_code"] == "BA"
     assert confirmed.json()["issuing_unit"] == "Tòa án nhân dân huyện Lạc Sơn"
+    assert len([record for record in records.values() if record.get("appProperties")]) == 2
 
 
-def test_confirmed_upload_rejects_when_standard_fields_are_unrecognized(
+def test_confirmed_upload_uses_original_filename_when_standard_fields_are_unrecognized(
     drive_library, document_manager_headers, monkeypatch,
 ):
     from backend.routers import documents as documents_router
@@ -575,9 +580,13 @@ def test_confirmed_upload_rejects_when_standard_fields_are_unrecognized(
         files={"file": (filename, payload)},
     )
 
-    assert confirmed.status_code == 422
-    assert "đủ số thứ tự" in confirmed.json()["detail"]
-    assert not any(record.get("appProperties") for record in records.values())
+    assert confirmed.status_code == 200
+    assert confirmed.json()["file_name"] == filename
+    assert confirmed.json()["title"] == Path(filename).stem
+    assert confirmed.json()["sequence_number"] == ""
+    assert confirmed.json()["document_type_code"] == ""
+    assert confirmed.json()["issuing_unit"] == ""
+    assert len([record for record in records.values() if record.get("appProperties")]) == 1
 
 
 def test_upload_rejects_duplicate_standard_name_before_saving_second_file(

@@ -593,12 +593,7 @@ async def upload_document(
             },
         )
 
-    if not standard_name:
-        raise HTTPException(
-            status_code=422,
-            detail="Cần xác nhận đủ số thứ tự, loại văn bản, đơn vị ban hành và tên tài liệu theo cấu trúc chuẩn.",
-        )
-    upload_filename = standard_name
+    upload_filename = standard_name or filename
     filename_key = _document_filename_key(upload_filename)
     try:
         name_exists = document_storage.attachment_name_exists(binding, upload_filename)

@@ -108,11 +108,15 @@ def _gemini_analysis(
             f"{summary_instruction}\n"
             f"Nhóm hiện có: {', '.join(existing_groups) or 'trống'}.\nTên tệp gốc: {filename[:200]}"
         )
-        document = f"Nội dung trích xuất:\n{text[:40000]}" if text else types.Part.from_bytes(data=content, mime_type=mime_type)
+        contents = [prompt]
+        if text:
+            contents.append(f"Nội dung trích xuất bằng bộ đọc/OCR:\n{text[:40000]}")
+        if mime_type:
+            contents.append(types.Part.from_bytes(data=content, mime_type=mime_type))
         with genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30000)) as client:
             response = client.models.generate_content(
                 model=get_gemini_model(),
-                contents=[prompt, document],
+                contents=contents,
                 config={"response_mime_type": "application/json", "response_json_schema": GeminiAnalysis.model_json_schema()},
             )
         return GeminiAnalysis.model_validate_json(response.text or "")

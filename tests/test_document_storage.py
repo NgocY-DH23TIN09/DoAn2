@@ -21,6 +21,24 @@ from backend.security import create_access_token
 from main import app
 
 
+@pytest.fixture
+def document_manager_headers():
+    user = {
+        "username": f"document-manager-{uuid4().hex}",
+        "full_name": "Document manager",
+        "role": "manager",
+        "email": f"{uuid4().hex}@example.com",
+    }
+    user["_id"] = users_collection.insert_one(user).inserted_id
+    headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': str(user['_id']), 'role': 'manager'})}"
+    }
+    try:
+        yield headers
+    finally:
+        users_collection.delete_one({"_id": user["_id"]})
+
+
 def test_naming_metadata_normalizes_standard_document_fields():
     from backend.routers import documents as documents_router
 
@@ -37,25 +55,29 @@ def test_naming_metadata_normalizes_standard_document_fields():
     assert metadata["document_title"] == "Thành lập hội đồng"
 
 
-def test_standard_filename_allows_title_only_without_document_number():
+def test_standard_filename_requires_all_standard_fields():
     from backend.routers import documents as documents_router
 
-    title_only = documents_router._standard_document_filename(
-        {"document_title": "Danh sách sinh viên"},
-        ".pdf",
-    )
-    with_number = documents_router._standard_document_filename(
+    incomplete = documents_router._standard_document_filename(
         {
-            "sequence_number": "321",
+            "document_title": "Danh sách sinh viên",
             "document_type_code": "TB",
             "issuing_unit": "ĐH NCT",
-            "document_title": "Thông báo tuyển sinh",
+        },
+        ".pdf",
+    )
+    standard = documents_router._standard_document_filename(
+        {
+            "sequence_number": "01",
+            "document_type_code": "QĐ",
+            "issuing_unit": "RAI-ĐH NCT",
+            "document_title": "Thành lập hội đồng",
         },
         ".pdf",
     )
 
-    assert title_only == "Danh sách sinh viên.pdf"
-    assert with_number == "321-TB-ĐH NCT-Thông báo tuyển sinh.pdf"
+    assert incomplete is None
+    assert standard == "01-QĐ-RAI-ĐH NCT-Thành lập hội đồng.pdf"
 
 
 def test_gemini_classifies_scanned_document_and_sanitizes_filename(monkeypatch):
@@ -63,8 +85,10 @@ def test_gemini_classifies_scanned_document_and_sanitizes_filename(monkeypatch):
 
     class Model:
         def generate_content(self, *, model, contents, config):
-            assert contents[1].inline_data.mime_type == "application/pdf"
-            assert contents[1].inline_data.data == b"scan"
+            assert contents[-1].inline_data.mime_type == "application/pdf"
+            assert contents[-1].inline_data.data == b"scan"
+            if len(contents) == 3:
+                assert contents[1] == "Nội dung trích xuất bằng bộ đọc/OCR:\nVăn bản đã đọc"
             assert config["response_mime_type"] == "application/json"
             return SimpleNamespace(text='{"kind":"BienBan","group":"/ Điều phối dự án /","title":"../Họp nhóm / Q1","summary":"Nội dung họp","reason":"Đầu đề là biên bản"}')
 
@@ -83,9 +107,13 @@ def test_gemini_classifies_scanned_document_and_sanitizes_filename(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "unit-test")
     monkeypatch.setattr(genai, "Client", FakeClient)
     result = document_analysis.analyze_document("scan.PDF", b"scan", "", date(2026, 11, 25))
+    partial_text_result = document_analysis.analyze_document(
+        "partial-scan.PDF", b"scan", "Văn bản đã đọc", date(2026, 11, 25)
+    )
     assert result.source == "gemini"
     assert result.category == "Điều phối dự án"
     assert result.filename == "BienBan_Họp_nhóm_Q1_2026-11-25.pdf"
+    assert partial_text_result.source == "gemini"
 
 
 @pytest.fixture
@@ -309,6 +337,105 @@ def test_library_creates_group_and_renames_uploads_from_both_forms(drive_library
     assert not saved.get("file_path") and saved["drive_file"]["id"] in records
     download = client.get(first["file_path"], headers=headers)
     assert download.status_code == 200 and download.content == payload
+
+
+def test_upload_needs_full_name_confirmation_and_allows_confirmed_absent_document_number(
+    drive_library, document_manager_headers, monkeypatch,
+):
+    from backend.routers import documents as documents_router
+
+    client, admin_headers, records, _ = drive_library
+    headers = document_manager_headers
+    assert client.post("/api/v1/documents/storage", headers=admin_headers).is_success
+    real_analyze_document = documents_router.analyze_document
+
+    def analysis_without_document_number(*args, **kwargs):
+        result = real_analyze_document(*args, **kwargs)
+        return replace(result, document_number="", uncertain_fields=("document_number",))
+
+    monkeypatch.setattr(documents_router, "analyze_document", analysis_without_document_number)
+    filename = f"minutes-{uuid4().hex[:8]}.txt"
+    payload = b"BIEN BAN\nNoi dung hop."
+    pending = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        files={"file": (filename, payload)},
+    )
+    assert pending.status_code == 202
+    assert pending.json()["needs_confirmation"]
+    assert pending.json()["proposed_filename"].endswith(".txt")
+
+    incomplete = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        data={
+            "confirmed": "true",
+            "sequence_number": "01",
+            "document_type_code": "BB",
+            "issuing_unit": "",
+            "document_title": "Biên bản họp",
+        },
+        files={"file": (filename, payload)},
+    )
+    assert incomplete.status_code == 422
+    assert "đủ số thứ tự" in incomplete.json()["detail"]
+
+    confirmed = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        data={
+            "confirmed": "true",
+            "sequence_number": "01",
+            "document_number": "",
+            "document_type_code": "BB",
+            "issuing_unit": "ĐH NCT",
+            "document_title": "Biên bản họp",
+        },
+        files={"file": (filename, payload)},
+    )
+    assert confirmed.status_code == 200
+    assert confirmed.json()["file_name"] == "01-BB-ĐH NCT-Biên bản họp.txt"
+    assert confirmed.json()["document_number"] == ""
+    assert len([record for record in records.values() if record.get("appProperties")]) == 1
+
+
+def test_upload_rejects_duplicate_standard_name_before_saving_second_file(
+    drive_library, document_manager_headers, monkeypatch,
+):
+    from backend.routers import documents as documents_router
+
+    client, admin_headers, records, _ = drive_library
+    headers = document_manager_headers
+    assert client.post("/api/v1/documents/storage", headers=admin_headers).is_success
+    real_analyze_document = documents_router.analyze_document
+    analysis_calls = 0
+
+    def count_analysis_calls(*args, **kwargs):
+        nonlocal analysis_calls
+        analysis_calls += 1
+        return real_analyze_document(*args, **kwargs)
+
+    monkeypatch.setattr(documents_router, "analyze_document", count_analysis_calls)
+    filename = "same-name.txt"
+    payload = b"QUYET DINH\nNoi dung."
+    first = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        files={"file": (filename, payload)},
+    )
+    assert first.status_code == 200
+    assert analysis_calls == 1
+    uploaded_file_count = len([record for record in records.values() if record.get("appProperties")])
+
+    duplicate = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        files={"file": (filename, payload)},
+    )
+
+    assert duplicate.status_code == 409
+    assert analysis_calls == 2
+    assert len([record for record in records.values() if record.get("appProperties")]) == uploaded_file_count
 
 
 def test_failed_drive_upload_creates_no_document_record(drive_library):

@@ -638,7 +638,6 @@ async function processUploadQueue() {
             confirmation.classList.remove("hidden");
             status.textContent = `${data.message} (${uploadQueueIndex + 1}/${uploadQueue.length})`;
             button.textContent = "Xác nhận & tải lên";
-            button.disabled = false;
             return;
         }
         if (response.ok) {
@@ -672,8 +671,8 @@ function bindUploadNamePreview() {
 
 function updateUploadNamePreview() {
     const sequenceRaw = document.getElementById("confirmSequenceNumber")?.value || "";
-    const sequence = sequenceRaw.replace(/\D/g, "");
-    const sequenceNormalized = sequence ? String(Number(sequence)).padStart(2, "0") : "";
+    const sequence = sequenceRaw.replace(/\D/g, "").replace(/^0+/, "");
+    const sequenceNormalized = sequence ? sequence.padStart(2, "0") : "";
     const typeRaw = (document.getElementById("confirmDocumentType")?.value || "").trim();
     const typeMap = {
         "quyết định": "QĐ", "quyet dinh": "QĐ", "qd": "QĐ",
@@ -689,16 +688,15 @@ function updateUploadNamePreview() {
     const type = typeMap[typeRawFolded] || typeMap[typeKey] || typeRaw.toUpperCase();
     const unit = (document.getElementById("confirmIssuingUnit")?.value || "").trim().replace(/[<>:"/\\|?*\x00-\x1f]+/g, "-");
     const title = (document.getElementById("confirmDocumentTitle")?.value || "").trim().replace(/[<>:"/\\|?*\x00-\x1f]+/g, "-");
-    const hasSequence = Boolean(sequenceNormalized);
-    const parts = hasSequence ? [sequenceNormalized, type, unit, title].filter(Boolean) : [title].filter(Boolean);
+    const parts = [sequenceNormalized, type, unit, title];
     const preview = document.getElementById("confirmProposedName");
     const pendingName = pendingUploadConfirmation?.file?.name || "";
     const extension = pendingName.match(/\.[^.]+$/)?.[0] || "";
-    if (preview) preview.textContent = (!hasSequence && title)
-        ? `Tên đề xuất: ${title}${extension}`
-        : (hasSequence && parts.length === 4)
+    const complete = parts.every(Boolean);
+    if (preview) preview.textContent = complete
         ? `Tên đề xuất: ${parts.join("-").replace(/-{2,}/g, "-")}${extension}`
         : "Chưa đủ thông tin để tạo tên quy chuẩn.";
+    document.getElementById("btnConfirmUpload").disabled = !complete;
 }
 
 async function uploadFiles() {
@@ -745,7 +743,7 @@ async function uploadFiles() {
             } else {
                 status.textContent = message;
             }
-            button.disabled = false;
+            updateUploadNamePreview();
         }
         return;
     }

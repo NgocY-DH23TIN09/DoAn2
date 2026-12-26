@@ -18,7 +18,7 @@ from pymongo import DESCENDING, ReturnDocument
 from pymongo.errors import DuplicateKeyError, PyMongoError
 from pydantic import BaseModel, Field
 
-from ai_assistant.document_analysis import analyze_document
+from ai_assistant.document_analysis import DocumentAnalysis, analyze_document
 from ai_assistant.extractor import extract_text_from_file
 from ai_assistant.summarizer import summarize_document_text
 from backend import document_storage
@@ -56,21 +56,14 @@ logger = logging.getLogger(__name__)
 
 def _standard_document_filename(metadata: dict, extension: str) -> str | None:
     title = (metadata.get("document_title") or "").strip()
-    if not title:
-        return None
     sequence = (metadata.get("sequence_number") or "").strip()
-    document_number = (metadata.get("document_number") or "").strip()
-    if not sequence and not document_number:
-        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", title).strip(" .-")
-        name = re.sub(r"-{2,}", "-", name)
-        return f"{name}{extension.lower()}" if name else None
     parts = [
         sequence,
         (metadata.get("document_type_code") or "").strip(),
         (metadata.get("issuing_unit") or "").strip(),
         title,
     ]
-    if not all(parts):
+    if not all(parts) or not sequence.isdigit() or not sequence.lstrip("0"):
         return None
     name = "-".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", part).strip(" .-") for part in parts)
     name = re.sub(r"-{2,}", "-", name).strip(" .-")
@@ -103,7 +96,8 @@ DOCUMENT_TYPE_CODES = {
 def _normalize_naming_metadata(metadata: dict) -> dict:
     normalized = dict(metadata)
     sequence = re.sub(r"\D+", "", str(normalized.get("sequence_number") or ""))
-    normalized["sequence_number"] = f"{int(sequence):02d}" if sequence else ""
+    sequence = sequence.lstrip("0")
+    normalized["sequence_number"] = sequence.zfill(2) if sequence else ""
     type_value = str(normalized.get("document_type_code") or "").strip()
     type_folded = unicodedata.normalize("NFKC", type_value).casefold()
     type_key = unicodedata.normalize("NFKD", type_folded).encode("ascii", "ignore").decode()
@@ -118,7 +112,14 @@ def _normalize_naming_metadata(metadata: dict) -> dict:
         value = str(normalized.get(field) or "").strip()
         value = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", value)
         normalized[field] = re.sub(r"\s+", " ", value).strip(" .-")
+    document_number = str(normalized.get("document_number") or "").strip()
+    normalized["document_number"] = re.sub(r"\s*/\s*", "/", re.sub(r"\s+", " ", document_number))
     return normalized
+
+
+def _document_filename_key(filename: str) -> str:
+    normalized = unicodedata.normalize("NFKC", filename)
+    return re.sub(r"\s+", " ", normalized).strip().casefold()
 
 
 def _next_document_sequence(type_code: str, issuing_unit: str) -> str:
@@ -240,6 +241,7 @@ def _create_document(
     upload: tuple[str, bytes] | None,
     upload_filename_override: str | None = None,
     naming_metadata: dict | None = None,
+    preanalyzed: tuple[DocumentAnalysis, dict] | None = None,
 ) -> dict:
     normalized_number = doc_number.strip()
     if not (title.strip() and normalized_number and doc_type.strip()):
@@ -268,7 +270,12 @@ def _create_document(
         except GoogleWorkspaceError as exc:
             raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
         filename, payload = upload
-        analysis, fields = _read_and_analyze(filename, payload, now, binding, content, include_summary=auto_summarize)
+        if preanalyzed is None:
+            analysis, fields = _read_and_analyze(
+                filename, payload, now, binding, content, include_summary=auto_summarize,
+            )
+        else:
+            analysis, fields = preanalyzed
         try:
             attachment_filename = upload_filename_override or analysis.filename
             attachment = document_storage.upload_attachment(binding, str(document["_id"]), analysis.category, attachment_filename, payload)
@@ -289,12 +296,16 @@ def _create_document(
                 "document_title": naming_metadata.get("document_title"),
                 "naming_confidence": naming_metadata.get("confidence"),
                 "naming_uncertain_fields": naming_metadata.get("uncertain_fields", []),
+                "naming_filename_key": naming_metadata.get("filename_key"),
             })
     try:
         documents_collection.insert_one(document)
     except DuplicateKeyError as exc:
         if attachment:
             attachment.discard()
+        filename_key = naming_metadata.get("filename_key") if naming_metadata else None
+        if filename_key and documents_collection.find_one({"naming_filename_key": filename_key}):
+            raise HTTPException(status_code=409, detail="Tên tài liệu quy chuẩn đã tồn tại.") from exc
         raise HTTPException(status_code=400, detail="Số hiệu văn bản đã được sử dụng.") from exc
     except PyMongoError as exc:
         try:
@@ -546,8 +557,9 @@ async def upload_document(
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
     now = datetime.now(timezone.utc)
+    auto_summarize = system_config().get("ai_auto_summarize", True)
     analysis, fields = await run_in_threadpool(
-        _read_and_analyze, filename, payload, now, binding, None
+        _read_and_analyze, filename, payload, now, binding, None, include_summary=auto_summarize,
     )
     metadata = {
         "sequence_number": (sequence_number or "").strip() if confirmed else analysis.sequence_number,
@@ -560,25 +572,21 @@ async def upload_document(
     }
     metadata = _normalize_naming_metadata(metadata)
     standard_name = _standard_document_filename(metadata, Path(filename).suffix)
-    fallback_name = analysis.filename or filename
-    has_document_number = bool(metadata["sequence_number"] or metadata["document_number"])
     uncertain_fields = set(metadata["uncertain_fields"])
+    naming_fields = {"sequence_number", "document_type_code", "issuing_unit", "document_title"}
     needs_confirmation = not confirmed and (
         not standard_name
+        or not metadata["document_number"]
         or metadata["confidence"] < 0.75
-        or "document_title" in uncertain_fields
-        or (has_document_number and bool(
-            uncertain_fields & {"sequence_number", "document_number", "document_type_code", "issuing_unit"}
-        ))
+        or bool(uncertain_fields & (naming_fields | {"document_number"}))
     )
     if needs_confirmation:
-        proposed_name = standard_name or fallback_name
         return JSONResponse(
             status_code=202,
             content={
                 "needs_confirmation": True,
                 "original_filename": filename,
-                "proposed_filename": proposed_name,
+                "proposed_filename": standard_name,
                 "sequence_number": metadata["sequence_number"],
                 "document_number": metadata["document_number"],
                 "document_type_code": metadata["document_type_code"],
@@ -590,27 +598,28 @@ async def upload_document(
             },
         )
 
-    if not confirmed and not standard_name:
-        return JSONResponse(status_code=422, content={
-            "detail": "Không xác định được tên quy chuẩn. Vui lòng xác nhận thông tin tài liệu.",
-            "needs_confirmation": True,
-        })
-
-    standard_name = standard_name or fallback_name
     if not standard_name:
-        raise HTTPException(status_code=422, detail="Không thể tạo tên tài liệu theo quy chuẩn.")
+        raise HTTPException(
+            status_code=422,
+            detail="Cần xác nhận đủ số thứ tự, loại văn bản, đơn vị ban hành và tên tài liệu trước khi lưu.",
+        )
+    filename_key = _document_filename_key(standard_name)
     try:
         name_exists = document_storage.attachment_name_exists(binding, standard_name)
     except GoogleWorkspaceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     if name_exists:
         raise HTTPException(status_code=409, detail=f"Tệp đã tồn tại trên Google Drive: {standard_name}")
-    duplicate_query = [{"drive_file.name": standard_name}]
+    duplicate_query = [
+        {"drive_file.name": standard_name},
+        {"naming_filename_key": filename_key},
+    ]
     if metadata["document_number"]:
         duplicate_query.append({"document_number": metadata["document_number"]})
     if documents_collection.find_one({"$or": duplicate_query}):
         raise HTTPException(status_code=409, detail="Tài liệu trùng số hiệu hoặc tên quy chuẩn đã lưu trong hệ thống.")
 
+    metadata["filename_key"] = filename_key
     title = metadata["document_title"][:200] or "Tài liệu mới"
     doc_number = (metadata["document_number"] or f"UPL-{uuid4().hex[:16].upper()}")[:50]
     document = await run_in_threadpool(
@@ -618,6 +627,7 @@ async def upload_document(
         current_user=current_user, title=title, doc_number=doc_number,
         doc_type=metadata["document_type_code"] or "internal", content=None, upload=upload,
         upload_filename_override=standard_name, naming_metadata=metadata,
+        preanalyzed=(analysis, fields),
     )
     return _document_response(document)
 

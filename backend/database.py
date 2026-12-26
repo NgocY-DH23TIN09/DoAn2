@@ -51,6 +51,11 @@ def ensure_database_schema() -> None:
         partialFilterExpression={"phone": {"$type": "string"}},
     )
     documents_collection.create_index("doc_number", unique=True)
+    documents_collection.create_index(
+        "naming_filename_key",
+        unique=True,
+        partialFilterExpression={"naming_filename_key": {"$type": "string"}},
+    )
     schedules_collection.create_index([("start_time", 1), ("owner_id", 1)])
     approvals_collection.create_index([("status", 1), ("created_at", -1)])
     approvals_collection.create_index("code", unique=True, partialFilterExpression={"code": {"$type": "string"}})

@@ -57,7 +57,7 @@ Sau buổi demo, nên đặt `DEMO_RESET_PASSWORDS=false` hoặc xóa biến nà
 
 - Đăng ký, đăng nhập JWT và phân quyền duyệt văn bản.
 - Tạo văn bản, tải tệp PDF/DOCX/TXT/MD/CSV/JPG/PNG (tối đa 10 MB), trích xuất nội dung và tải tệp qua API đã xác thực.
-- Tự động nhận dạng loại văn bản, đặt tên theo mẫu `Loai_TieuDe_NgayTai.ext` và lưu tệp mới vào thư mục nhóm trong Google Drive.
+- Tự động nhận dạng thông tin văn bản, đặt tên theo mẫu `Số thứ tự-Loại văn bản-Đơn vị ban hành-Tên tài liệu.ext` và lưu lên Google Drive.
 - Giao việc, lọc trạng thái và cập nhật tiến độ.
 - Tạo biên bản họp và trích xuất đầu việc.
 - Liên kết tài khoản Google để xem lịch, tạo sự kiện Google Meet và tải tệp lên Drive.
@@ -133,9 +133,9 @@ Nếu tài khoản NexusOffice chưa có cấu hình riêng, ứng dụng vẫn 
 
 Sau khi liên kết Google, tài khoản quản trị viên mở **Thư viện tài liệu** và chọn **Dùng Drive làm kho tài liệu**. NexusOffice tạo thư mục `NexusOffice - Thư viện tài liệu` trên Drive của tài khoản đã chọn. Tài liệu mới từ thư viện hoặc mục Trình ký sẽ dùng kho này. Người dùng đọc và tải tệp theo quyền của thư viện NexusOffice. Nếu quyền Drive hết hạn, quản trị viên kết nối lại đúng tài khoản sở hữu kho.
 
-Khi tải tệp, hệ thống đọc nội dung và dùng Gemini nếu có `GEMINI_API_KEY`. PDF hoặc ảnh chưa trích xuất được chữ có thể được gửi trực tiếp cho Gemini. Gemini đặt tên nhóm theo chủ đề và ưu tiên nhóm đã dùng khi phù hợp. Khi Gemini chưa sẵn sàng, hệ thống nhận diện các nhóm đã có, tiêu đề chủ đề, một số từ khóa lĩnh vực và loại văn bản từ nội dung trích xuất. Tài liệu thiếu căn cứ được gom vào nhóm `Cần phân loại`.
+Khi tải tệp, hệ thống trích xuất chữ và OCR PDF/ảnh tiếng Việt, sau đó dùng Gemini nếu có `GEMINI_API_KEY`. Với PDF và ảnh, Gemini nhận cả văn bản trích xuất lẫn bản gốc để không bỏ sót nội dung ở các trang scan. Gemini nhận diện số thứ tự, số hiệu, loại văn bản, đơn vị ban hành và tên tài liệu; tệp được đặt theo mẫu `Số thứ tự-Loại văn bản-Đơn vị ban hành-Tên tài liệu.ext`, ví dụ `01-QĐ-RAI-ĐH NCT-Thành lập hội đồng.pdf`. Nếu thiếu trường bắt buộc hoặc kết quả chưa đủ chắc chắn, hệ thống dừng trước khi lưu và yêu cầu xác nhận; không tự tạo thông tin còn thiếu. Số hiệu có thể để trống nếu bản gốc không có. Khi Gemini chưa sẵn sàng, hệ thống dùng quy tắc dự phòng và vẫn yêu cầu xác nhận khi thông tin chưa chắc chắn.
 
-NexusOffice tự tạo thư mục trên Google Drive cho nhóm mới và dùng chung thư mục khi tên nhóm tương đương sau khi bỏ khác biệt về dấu, hoa thường và khoảng trắng. Danh mục bên trái được tạo từ các nhóm trong thư viện. Tệp được lưu theo tên `Loai_TieuDe_NgayTai.ext`. Nội dung trích xuất, kết quả phân loại và chỉ mục tệp Drive lưu trong MongoDB. Tệp đính kèm trước đây trong `uploads/` vẫn tải được qua thư viện.
+NexusOffice tự tạo thư mục trên Google Drive cho nhóm mới và dùng chung thư mục khi tên nhóm tương đương sau khi bỏ khác biệt về dấu, hoa thường và khoảng trắng. Danh mục bên trái được tạo từ các nhóm trong thư viện. Hệ thống kiểm tra trùng tên và số hiệu trước khi lưu, đồng thời MongoDB bảo đảm tên quy chuẩn không bị lưu trùng khi có nhiều lượt tải đồng thời. Nội dung trích xuất, kết quả phân loại, thông tin nhận diện và chỉ mục tệp Drive được lưu trong MongoDB. Tệp đính kèm trước đây trong `uploads/` vẫn tải được qua thư viện.
 
 Trang thư viện chỉ hiển thị tài liệu có tệp trên Google Drive. Danh sách kiểm tra ID tệp trực tiếp trên Drive khi tải trang hoặc chọn **Quét lại tệp từ Drive**. Khung kho hiển thị số tệp và thư mục thực tế trong thư mục thư viện Drive, tính cả các thư mục con và bỏ qua mục trong thùng rác. Tệp đã bị xóa hoặc chuyển vào thùng rác sẽ xóa bản ghi ứng dụng; tài liệu chưa lưu trên Drive được ẩn khỏi thư viện nhưng vẫn giữ nguyên trong cơ sở dữ liệu. Lỗi kết nối tạm thời không làm xóa tài liệu. Quản trị viên có thể xóa một tệp từ phần chi tiết; thao tác chuyển riêng tệp đó vào Thùng rác Drive, giữ thư mục và các tệp khác.
 

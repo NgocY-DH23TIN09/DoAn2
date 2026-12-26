@@ -5,6 +5,8 @@ from bson import ObjectId
 from fastapi.testclient import TestClient
 import pytest
 
+from backend.database import users_collection
+from backend.security import create_access_token
 from main import app
 
 @pytest.fixture(scope="module", autouse=True)
@@ -329,7 +331,7 @@ def test_google_meet_rejects_past_start_without_calling_calendar(monkeypatch):
     assert response.status_code == 422
 
 
-def test_upload_document_and_download_requires_auth(monkeypatch):
+def test_upload_document_and_download_requires_auth(monkeypatch, request):
     from types import SimpleNamespace
 
     from backend import document_storage
@@ -348,12 +350,17 @@ def test_upload_document_and_download_requires_auth(monkeypatch):
         }),
     )
     monkeypatch.setattr(document_storage, "download_named_attachment", lambda attachment: (attachment["name"], payload))
-    login = client.post(
-        "/api/auth/login",
-        json={"username": "admin", "password": "Admin@1234567"},
-    )
-    token = login.json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
+    user = {
+        "username": f"upload-manager-{uuid4().hex}",
+        "full_name": "Upload manager",
+        "role": "manager",
+        "email": f"{uuid4().hex}@example.com",
+    }
+    user["_id"] = users_collection.insert_one(user).inserted_id
+    request.addfinalizer(lambda: users_collection.delete_one({"_id": user["_id"]}))
+    headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': str(user['_id']), 'role': 'manager'})}"
+    }
     filename = f"qa-{uuid4().hex}.txt"
     response = client.post(
         "/api/v1/documents/upload",
@@ -367,6 +374,7 @@ def test_upload_document_and_download_requires_auth(monkeypatch):
             headers=headers,
             data={
                 "confirmed": "true",
+                "sequence_number": "01",
                 "document_number": "01",
                 "document_type_code": "QĐ",
                 "issuing_unit": "RAI",

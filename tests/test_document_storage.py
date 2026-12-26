@@ -16,7 +16,8 @@ from googleapiclient.errors import HttpError
 
 from ai_assistant import document_analysis
 from backend import document_storage, google_workspace
-from backend.database import documents_collection, settings_collection
+from backend.database import documents_collection, settings_collection, users_collection
+from backend.security import create_access_token
 from main import app
 
 
@@ -207,6 +208,66 @@ def drive_library(monkeypatch):
             ids = [ObjectId(record["appProperties"]["nexusofficeDocumentId"]) for record in records.values() if "appProperties" in record]
             documents_collection.delete_many({"_id": {"$in": ids}})
             settings_collection.delete_many({"_id": {"$regex": f"^{key}(:|$)"}})
+
+
+@pytest.mark.parametrize("owner_role", ["admin", "manager"])
+def test_admin_and_manager_can_activate_drive_and_manager_can_upload(drive_library, owner_role):
+    client, admin_headers, _, _ = drive_library
+    user = {
+        "username": f"drive-manager-{uuid4().hex}",
+        "full_name": "Drive manager",
+        "role": "manager",
+        "email": f"{uuid4().hex}@example.com",
+    }
+    user["_id"] = users_collection.insert_one(user).inserted_id
+    manager_headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': str(user['_id']), 'role': 'manager'})}"
+    }
+    owner_headers = admin_headers if owner_role == "admin" else manager_headers
+    try:
+        unbound = client.post(
+            "/api/v1/documents/upload",
+            headers=manager_headers,
+            files={"file": ("policy.txt", b"QUYET DINH\nNoi dung tai lieu kiem thu.")},
+        )
+        assert unbound.status_code == 409
+
+        owner_status = client.get("/api/v1/documents/storage", headers=owner_headers)
+        assert owner_status.status_code == 200
+        assert owner_status.json()["can_activate"]
+        assert client.get("/api/v1/documents", headers=admin_headers).status_code == 403
+
+        activated = client.post("/api/v1/documents/storage", headers=owner_headers)
+        assert activated.status_code == 200
+        assert activated.json()["ready"]
+        for headers in (admin_headers, manager_headers):
+            status = client.get("/api/v1/documents/storage", headers=headers)
+            assert status.status_code == 200
+            assert status.json()["ready"]
+            assert status.json()["folder_url"]
+            if headers != owner_headers:
+                assert not status.json()["can_activate"]
+                assert not status.json()["show_google_link"]
+                assert client.post("/api/v1/documents/storage", headers=headers).status_code == 409
+
+        uploaded = client.post(
+            "/api/v1/documents/upload",
+            headers=manager_headers,
+            files={"file": ("policy.txt", b"QUYET DINH\nNoi dung tai lieu kiem thu.")},
+        )
+        manual = client.post(
+            "/api/documents/",
+            headers=manager_headers,
+            data={"title": "Văn bản đính kèm", "doc_number": f"QA-{uuid4().hex}", "doc_type": "internal"},
+            files={"file": ("minutes.txt", b"BIEN BAN\nNoi dung hop kiem thu.")},
+        )
+    finally:
+        users_collection.delete_one({"_id": user["_id"]})
+
+    assert uploaded.status_code == 200
+    assert uploaded.json()["storage_provider"] == "google_drive"
+    assert manual.status_code == 200
+    assert manual.json()["storage_provider"] == "google_drive"
 
 
 def test_library_creates_group_and_renames_uploads_from_both_forms(drive_library):

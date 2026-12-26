@@ -54,7 +54,7 @@ def _bound_account_matches(binding: dict, client: workspace.OAuthClient) -> bool
 
 def library_status(user: dict) -> dict:
     binding = settings_collection.find_one({"_id": LIBRARY_ID})
-    admin = user.get("role") == "admin" and user.get("is_active", True)
+    can_manage = user.get("role") in {"admin", "manager"} and user.get("is_active", True)
     try:
         client_user_id = binding.get("owner_user_id", user["id"]) if binding else user["id"]
         client = workspace.load_client(user_id=client_user_id)
@@ -99,10 +99,10 @@ def library_status(user: dict) -> dict:
                     )
         return {
             "ready": ready,
-            "can_activate": admin and linked and not reconnect_required and not ready and binding["owner_user_id"] == user["id"],
-            "show_google_link": admin and (not linked or reconnect_required),
+            "can_activate": can_manage and linked and not reconnect_required and not ready and binding["owner_user_id"] == user["id"],
+            "show_google_link": can_manage and binding["owner_user_id"] == user["id"] and (not linked or reconnect_required),
             "reconnect_required": reconnect_required,
-            "folder_url": f"https://drive.google.com/drive/folders/{quote(binding['folder_id'], safe='')}" if admin and ready else None,
+            "folder_url": f"https://drive.google.com/drive/folders/{quote(binding['folder_id'], safe='')}" if can_manage and ready else None,
             "drive_file_count": counts["files"] if counts else None,
             "drive_folder_count": counts["folders"] if counts else None,
             "inventory_error": inventory_error,
@@ -112,10 +112,10 @@ def library_status(user: dict) -> dict:
                 "Thư mục Google Drive đang chờ khởi tạo."
             ),
         }
-    linked = admin and client is not None and bool(workspace.connected_email(user["id"], client))
+    linked = can_manage and client is not None and bool(workspace.connected_email(user["id"], client))
     return {
-        "ready": False, "can_activate": linked, "show_google_link": admin and not linked, "folder_url": None,
-        "message": "Chọn Drive làm kho lưu trữ để nhận tệp mới." if linked else "Thư viện đang chờ quản trị viên kết nối kho Google Drive.",
+        "ready": False, "can_activate": linked, "show_google_link": can_manage and not linked, "folder_url": None,
+        "message": "Chọn Drive làm kho lưu trữ để nhận tệp mới." if linked else "Thư viện đang chờ quản trị viên hoặc quản lý kết nối kho Google Drive.",
     }
 
 

@@ -10,7 +10,7 @@ from uuid import uuid4
 from zipfile import BadZipFile
 
 from bson import ObjectId
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
 from lxml.etree import XMLSyntaxError
@@ -30,9 +30,19 @@ from backend.routers.auth import get_current_user, require_module, require_roles
 from backend.schemas.document import DocumentResponse
 from backend.audit import record_audit
 
+
+_require_documents_module = require_module("documents")
+
+
+def _require_documents_access(request: Request, current_user: dict = Depends(get_current_user)):
+    if request.url.path == "/api/v1/documents/storage" and current_user.get("role") == "admin":
+        return current_user
+    return _require_documents_module(current_user)
+
+
 router = APIRouter(
     tags=["Documents"],
-    dependencies=[Depends(require_module("documents"))],
+    dependencies=[Depends(_require_documents_access)],
 )
 
 UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads"
@@ -422,7 +432,7 @@ def get_document_library_storage(current_user: dict = Depends(get_current_user))
 
 
 @router.post("/api/v1/documents/storage")
-def activate_document_library_storage(current_user: dict = Depends(require_roles("admin"))):
+def activate_document_library_storage(current_user: dict = Depends(require_roles("admin", "manager"))):
     if not current_user.get("is_active", True):
         raise HTTPException(status_code=403, detail="Tài khoản đã bị khóa.")
     try:

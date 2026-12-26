@@ -56,18 +56,23 @@ def _search_words(text: str) -> list[str]:
 
 
 def _relevant_source(doc: dict, terms: set[str], signature_question: bool):
-    text = _document_text(doc)
+    text = _document_text(doc) or (doc.get("ai_summary") or "").strip()
     if not text:
         return None
     title = doc.get("title", "")
     title_score = len(terms.intersection(_search_words(title)))
     best_score = 0
     best_snippet = ""
+    required_hits = (len(terms) + 1) // 2
     for start in range(0, len(text), 400):
         snippet = text[start:start + 700].strip()
         words = _search_words(snippet)
         hits = terms.intersection(words)
         signature_hit = signature_question and SIGNATURE_LINE.search(" ".join(words))
+        if signature_question and not signature_hit:
+            continue
+        if len(hits) < required_hits and not signature_hit:
+            continue
         score = len(hits) * 5 + (8 if signature_hit else 0)
         if score > best_score:
             best_score = score
@@ -257,7 +262,7 @@ def api_ask_documents(
     ranked = []
     searched_count = 0
     limit_reached = False
-    documents = documents_collection.find(query, {"content": 1, "title": 1}).sort(
+    documents = documents_collection.find(query, {"content": 1, "ai_summary": 1, "title": 1}).sort(
         [("created_at", -1), ("_id", -1)]
     ).limit(SEARCH_DOCUMENT_LIMIT + 1)
     for index, doc in enumerate(documents):

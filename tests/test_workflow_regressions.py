@@ -15,6 +15,7 @@ from backend.database import (
     approvals_collection,
     audit_logs_collection,
     auth_sessions_collection,
+    documents_collection,
     oauth_login_states,
     password_reset_tokens_collection,
     schedules_collection,
@@ -197,7 +198,7 @@ def test_bound_proposal_schedule_and_input_validation(client):
 
 def test_question_retrieves_signature_late_in_document_and_reports_scope(client, monkeypatch):
     monkeypatch.setattr(assistant, "SEARCH_DOCUMENT_LIMIT", 1)
-    _, headers = account("employee")
+    _, headers = account("manager")
 
     def create_document(text):
         return client.post("/api/documents/", headers=headers, data={
@@ -212,6 +213,47 @@ def test_question_retrieves_signature_late_in_document_and_reports_scope(client,
     assert result["search_scope"]["limit_reached"] and result["scope_warning"]
     selected = client.post("/api/v1/assistant/ask", headers=headers, json={"question": "ai ky", "document_ids": [older]}).json()
     assert "Nguyễn Văn A" in selected["sources"][0]["snippet"] and selected["scope_warning"] is None
+
+
+def test_wiki_search_uses_summary_when_content_is_missing_and_filters_weak_matches(client):
+    _, headers = account("manager")
+    now = datetime.now(timezone.utc)
+    unrelated_id = ObjectId()
+    relevant_id = ObjectId()
+    documents_collection.insert_many([
+        {
+            "_id": unrelated_id,
+            "title": "Tài liệu sinh viên",
+            "doc_number": uuid4().hex,
+            "doc_type": "internal",
+            "content": "Sinh viên tham gia kỳ thi học kỳ.",
+            "status": "approved",
+            "creator_id": "test",
+            "created_at": now,
+        },
+        {
+            "_id": relevant_id,
+            "title": "Kế hoạch đối thoại",
+            "doc_number": uuid4().hex,
+            "doc_type": "internal",
+            "content": None,
+            "ai_summary": "Kế hoạch đối thoại với sinh viên về nội dung đào tạo.",
+            "status": "approved",
+            "creator_id": "test",
+            "created_at": now,
+        },
+    ])
+
+    response = client.post(
+        "/api/v1/assistant/ask",
+        headers=headers,
+        json={"question": "Kế hoạch đối thoại sinh viên"},
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert [source["document_id"] for source in result["sources"]] == [str(relevant_id)]
+    assert result["sources"][0]["snippet"] == "Kế hoạch đối thoại với sinh viên về nội dung đào tạo."
 
 
 def test_meeting_link_lookup_failure_preserves_event_and_word_export(client, monkeypatch):

@@ -365,21 +365,6 @@ def test_upload_needs_full_name_confirmation_and_allows_confirmed_absent_documen
     assert pending.json()["needs_confirmation"]
     assert pending.json()["proposed_filename"].endswith(".txt")
 
-    incomplete = client.post(
-        "/api/v1/documents/upload",
-        headers=headers,
-        data={
-            "confirmed": "true",
-            "sequence_number": "01",
-            "document_type_code": "BB",
-            "issuing_unit": "",
-            "document_title": "Biên bản họp",
-        },
-        files={"file": (filename, payload)},
-    )
-    assert incomplete.status_code == 422
-    assert "đủ số thứ tự" in incomplete.json()["detail"]
-
     confirmed = client.post(
         "/api/v1/documents/upload",
         headers=headers,
@@ -397,6 +382,102 @@ def test_upload_needs_full_name_confirmation_and_allows_confirmed_absent_documen
     assert confirmed.json()["file_name"] == "01-BB-ĐH NCT-Biên bản họp.txt"
     assert confirmed.json()["document_number"] == ""
     assert len([record for record in records.values() if record.get("appProperties")]) == 1
+
+
+def test_confirmed_upload_uses_recognized_title_when_standard_fields_are_missing(
+    drive_library, document_manager_headers, monkeypatch,
+):
+    from backend.routers import documents as documents_router
+
+    client, admin_headers, _, _ = drive_library
+    headers = document_manager_headers
+    assert client.post("/api/v1/documents/storage", headers=admin_headers).is_success
+    real_analyze_document = documents_router.analyze_document
+
+    def analysis_with_title_only(*args, **kwargs):
+        result = real_analyze_document(*args, **kwargs)
+        return replace(
+            result,
+            sequence_number="",
+            document_type_code="",
+            issuing_unit="",
+            document_title="Tranh chấp hợp đồng Logistics",
+            confidence=0.4,
+            uncertain_fields=("sequence_number", "document_type_code", "issuing_unit"),
+        )
+
+    monkeypatch.setattr(documents_router, "analyze_document", analysis_with_title_only)
+    filename = f"source-{uuid4().hex[:8]}.pdf"
+    payload = b"PDF test bytes"
+    pending = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        files={"file": (filename, payload)},
+    )
+    assert pending.status_code == 202
+    assert pending.json()["proposed_filename"] == "Tranh chấp hợp đồng Logistics.pdf"
+
+    confirmed = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        data={
+            "confirmed": "true",
+            "document_title": "Tranh chấp hợp đồng Logistics",
+        },
+        files={"file": (filename, payload)},
+    )
+
+    assert confirmed.status_code == 200
+    assert confirmed.json()["file_name"] == "Tranh chấp hợp đồng Logistics.pdf"
+    assert confirmed.json()["title"] == "Tranh chấp hợp đồng Logistics"
+    assert confirmed.json()["sequence_number"] == ""
+    assert confirmed.json()["document_type_code"] == ""
+    assert confirmed.json()["issuing_unit"] == ""
+
+
+def test_confirmed_upload_keeps_original_filename_when_title_is_unrecognized(
+    drive_library, document_manager_headers, monkeypatch,
+):
+    from backend.routers import documents as documents_router
+
+    client, admin_headers, _, _ = drive_library
+    headers = document_manager_headers
+    assert client.post("/api/v1/documents/storage", headers=admin_headers).is_success
+    real_analyze_document = documents_router.analyze_document
+
+    def analysis_without_title(*args, **kwargs):
+        result = real_analyze_document(*args, **kwargs)
+        return replace(
+            result,
+            sequence_number="",
+            document_type_code="",
+            issuing_unit="",
+            document_title="",
+            confidence=0,
+            uncertain_fields=("sequence_number", "document_type_code", "issuing_unit", "document_title"),
+        )
+
+    monkeypatch.setattr(documents_router, "analyze_document", analysis_without_title)
+    filename = f"original-{uuid4().hex[:8]}.pdf"
+    payload = b"PDF test bytes"
+    pending = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        files={"file": (filename, payload)},
+    )
+    assert pending.status_code == 202
+    assert pending.json()["proposed_filename"] == filename
+
+    confirmed = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        data={"confirmed": "true"},
+        files={"file": (filename, payload)},
+    )
+
+    assert confirmed.status_code == 200
+    assert confirmed.json()["file_name"] == filename
+    assert confirmed.json()["title"] == Path(filename).stem
 
 
 def test_upload_rejects_duplicate_standard_name_before_saving_second_file(

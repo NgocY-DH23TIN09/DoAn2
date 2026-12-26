@@ -70,6 +70,20 @@ def _standard_document_filename(metadata: dict, extension: str) -> str | None:
     return f"{name}{extension.lower()}" if name else None
 
 
+def _confirmed_document_filename(metadata: dict, original_filename: str) -> str:
+    extension = Path(original_filename).suffix.lower()
+    standard_name = _standard_document_filename(metadata, extension)
+    if standard_name:
+        return standard_name
+
+    title = (metadata.get("document_title") or "").strip()
+    if not title:
+        return original_filename
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", title).strip(" .-")
+    name = re.sub(r"-{2,}", "-", name)
+    return f"{name}{extension}" if name else original_filename
+
+
 DOCUMENT_TYPE_CODES = {
     "quyet dinh": "QĐ",
     "quyết định": "QĐ",
@@ -572,6 +586,7 @@ async def upload_document(
     }
     metadata = _normalize_naming_metadata(metadata)
     standard_name = _standard_document_filename(metadata, Path(filename).suffix)
+    proposed_name = _confirmed_document_filename(metadata, filename)
     uncertain_fields = set(metadata["uncertain_fields"])
     naming_fields = {"sequence_number", "document_type_code", "issuing_unit", "document_title"}
     needs_confirmation = not confirmed and (
@@ -586,7 +601,7 @@ async def upload_document(
             content={
                 "needs_confirmation": True,
                 "original_filename": filename,
-                "proposed_filename": standard_name,
+                "proposed_filename": proposed_name,
                 "sequence_number": metadata["sequence_number"],
                 "document_number": metadata["document_number"],
                 "document_type_code": metadata["document_type_code"],
@@ -598,20 +613,16 @@ async def upload_document(
             },
         )
 
-    if not standard_name:
-        raise HTTPException(
-            status_code=422,
-            detail="Cần xác nhận đủ số thứ tự, loại văn bản, đơn vị ban hành và tên tài liệu trước khi lưu.",
-        )
-    filename_key = _document_filename_key(standard_name)
+    upload_filename = _confirmed_document_filename(metadata, filename)
+    filename_key = _document_filename_key(upload_filename)
     try:
-        name_exists = document_storage.attachment_name_exists(binding, standard_name)
+        name_exists = document_storage.attachment_name_exists(binding, upload_filename)
     except GoogleWorkspaceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     if name_exists:
-        raise HTTPException(status_code=409, detail=f"Tệp đã tồn tại trên Google Drive: {standard_name}")
+        raise HTTPException(status_code=409, detail=f"Tệp đã tồn tại trên Google Drive: {upload_filename}")
     duplicate_query = [
-        {"drive_file.name": standard_name},
+        {"drive_file.name": upload_filename},
         {"naming_filename_key": filename_key},
     ]
     if metadata["document_number"]:
@@ -620,13 +631,13 @@ async def upload_document(
         raise HTTPException(status_code=409, detail="Tài liệu trùng số hiệu hoặc tên quy chuẩn đã lưu trong hệ thống.")
 
     metadata["filename_key"] = filename_key
-    title = metadata["document_title"][:200] or "Tài liệu mới"
+    title = (metadata["document_title"] or Path(upload_filename).stem)[:200] or "Tài liệu mới"
     doc_number = (metadata["document_number"] or f"UPL-{uuid4().hex[:16].upper()}")[:50]
     document = await run_in_threadpool(
         _create_document,
         current_user=current_user, title=title, doc_number=doc_number,
         doc_type=metadata["document_type_code"] or "internal", content=None, upload=upload,
-        upload_filename_override=standard_name, naming_metadata=metadata,
+        upload_filename_override=upload_filename, naming_metadata=metadata,
         preanalyzed=(analysis, fields),
     )
     return _document_response(document)

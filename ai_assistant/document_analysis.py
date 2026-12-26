@@ -252,14 +252,22 @@ def analyze_document(
     key = group_key(group)
     category = next((name for name in existing_groups if group_key(name) == key), group)
     fallback_metadata = _fallback_naming_metadata(text, title) if not result else None
+    if result:
+        uncertain_fields = tuple(result.uncertain_fields)
+        document_title = result.document_title.strip()
+        if not document_title and "document_title" not in uncertain_fields:
+            uncertain_fields += ("document_title",)
+    else:
+        uncertain_fields = fallback_metadata["uncertain_fields"]
+        document_title = fallback_metadata["document_title"]
     metadata = {
         "sequence_number": result.sequence_number.strip() if result else fallback_metadata["sequence_number"],
         "document_number": result.document_number.strip() if result else fallback_metadata["document_number"],
         "document_type_code": result.document_type_code.strip() if result else fallback_metadata["document_type_code"],
         "issuing_unit": result.issuing_unit.strip() if result else fallback_metadata["issuing_unit"],
-        "document_title": (result.document_title.strip() or title) if result else fallback_metadata["document_title"],
+        "document_title": document_title,
         "confidence": result.confidence if result else 0.5,
-        "uncertain_fields": tuple(result.uncertain_fields) if result else fallback_metadata["uncertain_fields"],
+        "uncertain_fields": uncertain_fields,
     }
     standard_parts = [
         metadata["sequence_number"],

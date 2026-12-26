@@ -638,6 +638,7 @@ async function processUploadQueue() {
             confirmation.classList.remove("hidden");
             status.textContent = `${data.message} (${uploadQueueIndex + 1}/${uploadQueue.length})`;
             button.textContent = "Xác nhận & tải lên";
+            button.disabled = false;
             return;
         }
         if (response.ok) {
@@ -693,10 +694,10 @@ function updateUploadNamePreview() {
     const pendingName = pendingUploadConfirmation?.file?.name || "";
     const extension = pendingName.match(/\.[^.]+$/)?.[0] || "";
     const complete = parts.every(Boolean);
-    if (preview) preview.textContent = complete
-        ? `Tên đề xuất: ${parts.join("-").replace(/-{2,}/g, "-")}${extension}`
-        : "Chưa đủ thông tin để tạo tên quy chuẩn.";
-    document.getElementById("btnConfirmUpload").disabled = !complete;
+    const proposedName = complete
+        ? `${parts.join("-").replace(/-{2,}/g, "-")}${extension}`
+        : title ? `${title}${extension}` : pendingName;
+    if (preview) preview.textContent = `Tên sẽ lưu: ${proposedName || "tên tệp gốc"}`;
 }
 
 async function uploadFiles() {
@@ -744,6 +745,7 @@ async function uploadFiles() {
                 status.textContent = message;
             }
             updateUploadNamePreview();
+            button.disabled = false;
         }
         return;
     }

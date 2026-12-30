@@ -79,6 +79,8 @@ def modules_for(role: str, user: dict | None = None) -> list[str]:
 
 
 def has_permission(user: dict, module: str, action: str) -> bool:
+    if module == "schedules":
+        return action in ACTIONS
     if action not in ACTIONS or module not in MODULES:
         return False
     if user.get("role") == "manager":

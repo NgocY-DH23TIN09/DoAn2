@@ -159,7 +159,7 @@ def update_schedule(schedule_id: str, payload: ScheduleUpdate, current_user: dic
     item = schedules_collection.find_one({"_id": ObjectId(schedule_id)})
     if not item:
         raise HTTPException(status_code=404, detail="Không tìm thấy lịch làm việc.")
-    if item["owner_id"] != current_user["id"] and current_user.get("role") != "admin":
+    if item["owner_id"] != current_user["id"] and current_user.get("role") not in {"admin", "manager"}:
         raise HTTPException(status_code=403, detail="Bạn không có quyền sửa lịch này.")
 
     updates = payload.model_dump(exclude_none=True)
@@ -195,7 +195,7 @@ def delete_schedule(schedule_id: str, current_user: dict = Depends(get_current_u
     item = schedules_collection.find_one({"_id": ObjectId(schedule_id)})
     if not item:
         raise HTTPException(status_code=404, detail="Không tìm thấy lịch làm việc.")
-    if item["owner_id"] != current_user["id"] and current_user.get("role") != "admin":
+    if item["owner_id"] != current_user["id"] and current_user.get("role") not in {"admin", "manager"}:
         raise HTTPException(status_code=403, detail="Bạn không có quyền xóa lịch này.")
     schedules_collection.delete_one({"_id": ObjectId(schedule_id)})
     record_audit(current_user, "delete", "schedule", schedule_id, detail=item["title"])

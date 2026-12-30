@@ -164,38 +164,39 @@ async function updateStatus(taskId, newStatus) {
         await loadTasks();
     }
 
-    async function editTask(taskId, currentTitle, currentDescription) {
-        const title = prompt("Tên công việc", currentTitle);
-        if (title === null) return;
-        const description = prompt("Mô tả công việc", currentDescription || "");
-        if (description === null) return;
-        try {
-            const response = await fetch(`/api/tasks/${taskId}`, {
-                method: "PATCH",
-                headers: getAuthHeaders({ "Content-Type": "application/json" }),
-                body: JSON.stringify({ title: title.trim(), description: description.trim() })
-            });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.detail || "Không thể sửa công việc.");
-            await loadTasks();
-        } catch (error) {
-            alert(error.message);
-        }
-    }
+}
 
-    async function deleteTask(taskId) {
-        if (!confirm("Xóa công việc này?")) return;
-        try {
-            const response = await fetch(`/api/tasks/${taskId}`, {
-                method: "DELETE",
-                headers: getAuthHeaders()
-            });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.detail || "Không thể xóa công việc.");
-            await loadTasks();
-        } catch (error) {
-            alert(error.message);
-        }
+async function editTask(taskId, currentTitle, currentDescription) {
+    const title = prompt("Tên công việc", currentTitle);
+    if (title === null) return;
+    const description = prompt("Mô tả công việc", currentDescription || "");
+    if (description === null) return;
+    try {
+        const response = await fetch(`/api/tasks/${taskId}`, {
+            method: "PATCH",
+            headers: getAuthHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ title: title.trim(), description: description.trim() })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Không thể sửa công việc.");
+        await loadTasks();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function deleteTask(taskId) {
+    if (!confirm("Xóa công việc này?")) return;
+    try {
+        const response = await fetch(`/api/tasks/${taskId}`, {
+            method: "DELETE",
+            headers: getAuthHeaders()
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Không thể xóa công việc.");
+        await loadTasks();
+    } catch (error) {
+        alert(error.message);
     }
 }
 

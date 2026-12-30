@@ -114,7 +114,7 @@ function renderDocuments(docs) {
             : "";
         const crudBtns = `
             <button type="button" class="px-2 py-1 text-xs text-indigo-700 border rounded mr-1" onclick="editDocument('${doc.id}', ${JSON.stringify(doc.title).replaceAll('"', '&quot;')})">Sửa</button>
-            ${dashboardUser.role === "admin" ? `<button type="button" class="px-2 py-1 text-xs text-rose-700 border rounded" onclick="deleteDocument('${doc.id}')">Xóa</button>` : ""}
+            ${["admin", "manager"].includes(dashboardUser.role) ? `<button type="button" class="px-2 py-1 text-xs text-rose-700 border rounded" onclick="deleteDocument('${doc.id}')">Xóa</button>` : ""}
         `;
 
         return `
@@ -351,8 +351,12 @@ async function loadEmployees() {
             <td class="p-3"><span class="px-2 py-0.5 rounded text-xs bg-slate-100 font-semibold">${escapeHtml(u.role)}</span></td>
             <td class="p-3">${u.is_active ? '<span class="text-emerald-600 font-medium">Hoạt động</span>' : '<span class="text-rose-600">Đã khóa</span>'}</td>
             <td class="p-3">
-                <button type="button" class="text-xs text-indigo-700 hover:underline" onclick="toggleEmployee('${u.id}', ${u.is_active})">${u.is_active ? "Khóa" : "Mở khóa"}</button>
-                <button type="button" class="text-xs text-slate-700 hover:underline ml-2" onclick="resetEmployeePassword('${u.id}')">Đặt mật khẩu</button>
+                ${["admin", "manager"].includes(dashboardUser.role) ? `
+                    <button type="button" class="text-xs text-indigo-700 hover:underline" onclick="editEmployee('${u.id}', ${JSON.stringify(u.full_name).replaceAll('"', '&quot;')}, ${JSON.stringify(u.phone || '').replaceAll('"', '&quot;')}, ${JSON.stringify(u.position || '').replaceAll('"', '&quot;')}, ${JSON.stringify(u.department || '').replaceAll('"', '&quot;')}, ${JSON.stringify(u.role).replaceAll('"', '&quot;')})">Sửa</button>
+                    <button type="button" class="text-xs text-indigo-700 hover:underline ml-2" onclick="toggleEmployee('${u.id}', ${u.is_active})">${u.is_active ? "Khóa" : "Mở khóa"}</button>
+                    <button type="button" class="text-xs text-slate-700 hover:underline ml-2" onclick="resetEmployeePassword('${u.id}')">Đặt mật khẩu</button>
+                    ${dashboardUser.id !== u.id ? `<button type="button" class="text-xs text-rose-700 hover:underline ml-2" onclick="deleteEmployee('${u.id}')">Xóa</button>` : ""}
+                ` : ""}
             </td>
         </tr>
     `).join("");
@@ -449,6 +453,63 @@ async function resetEmployeePassword(employeeId) {
         const data = await response.json();
         if (!response.ok) throw new Error(data.detail || "Không thể đặt lại mật khẩu.");
         alert("Đã đặt lại mật khẩu nhân viên.");
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function editEmployee(employeeId, currentName, currentPhone, currentPosition, currentDepartment, currentRole) {
+    const fullName = prompt("Họ và tên", currentName);
+    if (fullName === null) return;
+    if (!fullName.trim()) {
+        alert("Họ và tên không được để trống.");
+        return;
+    }
+    const phone = prompt("Số điện thoại", currentPhone || "");
+    if (phone === null) return;
+    const position = prompt("Chức vụ", currentPosition || "");
+    if (position === null) return;
+    const department = prompt("Phòng ban", currentDepartment || "");
+    if (department === null) return;
+    const payload = {
+        full_name: fullName.trim(),
+        phone: phone.trim() || null,
+        position: position.trim(),
+        department: department.trim(),
+    };
+    if (["admin", "manager"].includes(dashboardUser.role)) {
+        const role = prompt("Vai trò (employee, manager, admin)", currentRole);
+        if (role === null) return;
+        if (!["employee", "manager", "admin"].includes(role.trim())) {
+            alert("Vai trò không hợp lệ.");
+            return;
+        }
+        payload.role = role.trim();
+    }
+    try {
+        const response = await fetch(`/api/v1/employees/${employeeId}`, {
+            method: "PATCH",
+            headers: getAuthHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify(payload),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Không thể sửa nhân viên.");
+        await loadEmployees();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function deleteEmployee(employeeId) {
+    if (!confirm("Xóa tài khoản nhân viên này?")) return;
+    try {
+        const response = await fetch(`/api/v1/employees/${employeeId}`, {
+            method: "DELETE",
+            headers: getAuthHeaders(),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Không thể xóa nhân viên.");
+        await loadEmployees();
     } catch (error) {
         alert(error.message);
     }

@@ -100,15 +100,17 @@ def create_employee(payload: EmployeeCreate, actor: dict = Depends(require_roles
     return _serialize_user(doc)
 
 
-@router.patch("/{emp_id}", dependencies=[Depends(require_roles("admin"))])
-def update_employee(emp_id: str, payload: EmployeeUpdate, actor: dict = Depends(require_roles("admin"))):
+@router.patch("/{emp_id}", dependencies=[Depends(require_roles("admin", "manager"))])
+def update_employee(
+    emp_id: str,
+    payload: EmployeeUpdate,
+    actor: dict = Depends(require_roles("admin", "manager")),
+):
     if not ObjectId.is_valid(emp_id):
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
     target = users_collection.find_one({"_id": ObjectId(emp_id)})
     if target is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
-    if target.get("role") == "admin" and actor.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Không thể thay đổi tài khoản Admin.")
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
     if "password" in updates:
         updates["password_hash"] = hash_password(updates.pop("password"))
@@ -129,6 +131,24 @@ def update_employee(emp_id: str, payload: EmployeeUpdate, actor: dict = Depends(
         key: value for key, value in updates.items() if key != "password_hash"
     })
     return _serialize_user(updated)
+
+
+@router.delete("/{emp_id}", dependencies=[Depends(require_roles("admin", "manager"))])
+def delete_employee(
+    emp_id: str,
+    actor: dict = Depends(require_roles("admin", "manager")),
+):
+    if not ObjectId.is_valid(emp_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
+    target = users_collection.find_one({"_id": ObjectId(emp_id)})
+    if target is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
+    if actor.get("id") == emp_id:
+        raise HTTPException(status_code=400, detail="Không thể xóa tài khoản đang đăng nhập.")
+    users_collection.delete_one({"_id": ObjectId(emp_id)})
+    auth_sessions_collection.delete_many({"user_id": emp_id})
+    record_audit(actor, "delete", "employee", emp_id, detail=target.get("full_name", ""))
+    return {"message": "Đã xóa tài khoản nhân viên."}
 
 
 @router.get("/departments")

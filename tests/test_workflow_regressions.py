@@ -82,6 +82,103 @@ def test_module_permissions_and_role_ceiling(client):
         settings_collection.delete_one({"_id": "global_config"})
 
 
+def test_manager_and_admin_can_edit_delete_all_accounts(client):
+    _, manager = account("manager")
+    employee, _ = account("employee")
+    _, admin = account("admin")
+    _, other_manager = account("manager")
+    _, admin_headers = account("admin")
+    second_employee, _ = account("employee")
+
+    response = client.patch(
+        f"/api/v1/employees/{employee['_id']}",
+        headers=manager,
+        json={"full_name": "Nhân viên đã sửa"},
+    )
+    assert response.status_code == 200
+    assert response.json()["full_name"] == "Nhân viên đã sửa"
+    assert client.patch(
+        f"/api/v1/employees/{admin['_id']}",
+        headers=manager,
+        json={"full_name": "Admin đã sửa", "role": "manager"},
+    ).status_code == 200
+    assert client.patch(
+        f"/api/v1/employees/{other_manager['_id']}",
+        headers=manager,
+        json={"full_name": "Quản lý khác đã sửa"},
+    ).status_code == 200
+    assert client.delete(
+        f"/api/v1/employees/{employee['_id']}",
+        headers=manager,
+    ).status_code == 200
+    assert client.delete(
+        f"/api/v1/employees/{admin['_id']}",
+        headers=manager,
+    ).status_code == 200
+    assert client.delete(
+        f"/api/v1/employees/{other_manager['_id']}",
+        headers=manager,
+    ).status_code == 200
+    assert client.patch(
+        f"/api/v1/employees/{second_employee['_id']}",
+        headers=admin_headers,
+        json={"full_name": "Admin đã sửa nhân viên"},
+    ).status_code == 200
+    assert client.delete(
+        f"/api/v1/employees/{second_employee['_id']}",
+        headers=admin_headers,
+    ).status_code == 200
+
+
+def test_manager_can_edit_delete_other_users_schedule(client):
+    _, employee_headers = account("employee")
+    _, manager = account("manager")
+    create = client.post(
+        "/api/v1/schedules/",
+        headers=employee_headers,
+        json={
+            "title": "Lịch cá nhân",
+            "start_time": "2026-12-30T10:00:00+07:00",
+            "end_time": "2026-12-30T11:00:00+07:00",
+            "scope": "personal",
+        },
+    )
+    assert create.status_code == 200
+    schedule_id = create.json()["id"]
+    assert client.patch(
+        f"/api/v1/schedules/{schedule_id}",
+        headers=manager,
+        json={"title": "Quản lý đã sửa"},
+    ).status_code == 200
+    assert client.delete(
+        f"/api/v1/schedules/{schedule_id}",
+        headers=manager,
+    ).status_code == 200
+
+    admin_create = client.post(
+        "/api/v1/schedules/",
+        headers=employee_headers,
+        json={
+            "title": "Lịch cho Admin sửa",
+            "start_time": "2026-12-30T12:00:00+07:00",
+            "end_time": "2026-12-30T13:00:00+07:00",
+            "scope": "personal",
+        },
+    )
+    assert admin_create.status_code == 200
+    admin_schedule_id = admin_create.json()["id"]
+    _, admin_headers = account("admin")
+    assert client.patch(
+        f"/api/v1/schedules/{admin_schedule_id}",
+        headers=admin_headers,
+        json={"title": "Admin đã sửa"},
+    ).status_code == 200
+    assert client.delete(
+        f"/api/v1/schedules/{admin_schedule_id}",
+        headers=admin_headers,
+    ).status_code == 200
+
+
 def test_reports_group_blank_departments_as_unassigned(client):
     user, headers = account("manager", department="  ")
     try:

@@ -167,6 +167,8 @@ def require_roles(*allowed_roles: str):
 
 def require_module(module: str):
     def permission_checker(current_user: dict = Depends(get_current_user)):
+        if current_user.get("role") == "admin" or module == "schedules":
+            return current_user
         if module not in modules_for(current_user.get("role", ""), current_user):
             raise HTTPException(status_code=403, detail="Bạn không có quyền truy cập phân hệ này.")
         return current_user

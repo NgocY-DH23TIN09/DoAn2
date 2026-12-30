@@ -84,7 +84,9 @@ async def enforce_api_permissions(request: Request, call_next):
         module = "reports"
     elif path.startswith("/api/v1/assistant") or path.startswith("/api/assistant"):
         module = "assistant"
-    elif path.startswith("/api/v1/tasks") or path.startswith("/api/tasks") or path.startswith("/api/v1/schedules") or path.startswith("/api/v1/approvals"):
+    elif path.startswith("/api/v1/schedules"):
+        module = "schedules"
+    elif path.startswith("/api/v1/tasks") or path.startswith("/api/tasks") or path.startswith("/api/v1/approvals"):
         module = "tasks"
     elif path.startswith("/api/v1/meetings") or path.startswith("/api/meetings"):
         module = "meetings"
@@ -112,10 +114,10 @@ async def enforce_api_permissions(request: Request, call_next):
                     module == "employees"
                     or path.startswith("/api/v1/settings")
                     or path == "/api/v1/documents/storage"
-                    or (request.method == "DELETE" and path.startswith("/api/v1/documents/"))
+                    or action in {"edit", "delete"}
                 ):
                     return await call_next(request)
-                return JSONResponse(status_code=403, content={"detail": "Tài khoản Admin chỉ được quản trị tài khoản và phân quyền."})
+                return JSONResponse(status_code=403, content={"detail": "Tài khoản Admin chỉ được sửa, xóa và quản trị tài khoản."})
             if user is not None and action and not has_permission(user, module, action):
                 return JSONResponse(status_code=403, content={"detail": "Bạn không có quyền thực hiện thao tác này."})
     return await call_next(request)

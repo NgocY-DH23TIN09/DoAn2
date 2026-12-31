@@ -43,11 +43,11 @@
                 <div class="api-links" aria-label="Dịch vụ Google cần bật">
                     <div>
                         <strong>Google Calendar API</strong>
-                        <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener noreferrer">Bật Calendar API</a>
+                        <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_self" rel="noopener noreferrer">Bật Calendar API</a>
                     </div>
                     <div>
                         <strong>Google Drive API</strong>
-                        <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">Bật Drive API</a>
+                        <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_self" rel="noopener noreferrer">Bật Drive API</a>
                     </div>
                 </div>
                 <div class="oauth-redirect">
@@ -56,7 +56,7 @@
                         <input id="oauthRedirectUri" type="text" readonly spellcheck="false">
                         <button id="copyRedirectUri" class="secondary" type="button">Sao chép URI</button>
                     </div>
-                    <p><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Tạo OAuth client trong Google Cloud</a></p>
+                    <p><a href="https://console.cloud.google.com/auth/clients" target="_self" rel="noopener noreferrer">Tạo OAuth client trong Google Cloud</a></p>
                 </div>
                 <form id="googleConfigForm" method="post" enctype="multipart/form-data" aria-label="Nhập cấu hình OAuth Google">
                     <fieldset class="input-options">
@@ -88,7 +88,7 @@
                 <h2 id="calendarTitle">Lịch sắp tới</h2>
                 <div class="actions">
                     <a href="/meetings">Tạo sự kiện & Google Meet</a>
-                    <a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Mở Google Lịch</a>
+                    <a href="https://calendar.google.com/" target="_self" rel="noopener noreferrer">Mở Google Lịch</a>
                     <button class="secondary" id="refreshCalendar">Làm mới</button>
                 </div>
                 <p id="calendarStatus" role="status"></p>
@@ -98,7 +98,7 @@
                 <h2 id="driveTitle">Google Drive</h2>
                 <p>Hiển thị các tệp Drive mà NexusOffice được cấp quyền truy cập.</p>
                 <div class="actions">
-                    <a href="https://drive.google.com/" target="_blank" rel="noopener noreferrer">Mở toàn bộ Drive trên Google</a>
+                    <a href="https://drive.google.com/" target="_self" rel="noopener noreferrer">Mở toàn bộ Drive trên Google</a>
                     <button class="secondary" id="refreshDrive">Làm mới</button>
                 </div>
                 <form id="uploadDrive">

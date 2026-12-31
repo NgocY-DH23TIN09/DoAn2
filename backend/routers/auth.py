@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import jwt
 from bson import ObjectId
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from hashlib import sha256
 from secrets import token_urlsafe
@@ -15,6 +15,9 @@ from pydantic import BaseModel, Field
 
 from backend.database import (
     auth_sessions_collection,
+    db,
+    departments_collection,
+    google_workspace_collection,
     password_reset_tokens_collection,
     users_collection,
 )
@@ -167,7 +170,11 @@ def require_roles(*allowed_roles: str):
 
 def require_module(module: str):
     def permission_checker(current_user: dict = Depends(get_current_user)):
-        if current_user.get("role") == "admin" or module == "schedules":
+        if current_user.get("role") == "admin":
+            raise HTTPException(status_code=403, detail="Tài khoản Admin chỉ quản trị, không được truy cập chức năng nghiệp vụ.")
+        if module == "schedules":
+            if module not in modules_for(current_user.get("role", ""), current_user):
+                raise HTTPException(status_code=403, detail="Bạn không có quyền truy cập phân hệ này.")
             return current_user
         if module not in modules_for(current_user.get("role", ""), current_user):
             raise HTTPException(status_code=403, detail="Bạn không có quyền truy cập phân hệ này.")
@@ -178,9 +185,7 @@ def require_module(module: str):
 
 def require_action(module: str, action: str):
     def permission_checker(current_user: dict = Depends(get_current_user)):
-        if current_user.get("role") == "admin" and (
-            module == "employees" or action in {"edit", "delete"}
-        ):
+        if current_user.get("role") == "admin" and module == "employees":
             return current_user
         if not has_permission(current_user, module, action):
             raise HTTPException(status_code=403, detail="Bạn không có quyền thực hiện thao tác này.")
@@ -231,6 +236,124 @@ def list_sessions(current_user: dict = Depends(get_current_user)):
         }
         for item in items
     ]
+
+
+@router.get("/admin/system-overview", dependencies=[Depends(require_roles("admin"))])
+def admin_system_overview(probe_integrations: bool = Query(False)):
+    now = datetime.now(timezone.utc)
+    total_accounts = users_collection.count_documents({})
+    active_accounts = users_collection.count_documents({"is_active": {"$ne": False}})
+    locked_accounts = users_collection.count_documents({"is_active": False})
+    active_session_query = {
+        "revoked": {"$ne": True},
+        "expires_at": {"$gt": now},
+    }
+    online_user_ids = auth_sessions_collection.distinct("user_id", active_session_query)
+    online_users = len(set(online_user_ids))
+    offline_users = max(total_accounts - online_users, 0)
+
+    mongodb_status = "connected"
+    mongodb_message = "Kết nối MongoDB hoạt động."
+    try:
+        db.command("ping")
+    except Exception as exc:
+        mongodb_status = "error"
+        mongodb_message = f"Không thể kết nối MongoDB: {type(exc).__name__}"
+
+    google_connection_count = google_workspace_collection.count_documents({
+        "connection.email": {"$exists": True, "$ne": ""},
+        "connection.client_id": {"$exists": True, "$ne": ""},
+    })
+    google_drive_status = "connected" if google_connection_count else "disconnected"
+
+    gemini_status = "inactive"
+    gemini_message = "Chưa cấu hình GEMINI_API_KEY."
+    gemini_model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite"
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if gemini_key and not gemini_key.lower().startswith("your_") and not probe_integrations:
+        gemini_status = "active"
+        gemini_message = "Gemini AI đã cấu hình. Dùng Làm mới để kiểm tra phản hồi thực tế."
+    elif gemini_key and not gemini_key.lower().startswith("your_"):
+        try:
+            from google import genai
+            from google.genai import types
+
+            with genai.Client(
+                api_key=gemini_key,
+                http_options=types.HttpOptions(timeout=10000),
+            ) as client:
+                response = client.models.generate_content(
+                    model=gemini_model,
+                    contents="Reply with OK.",
+                )
+            if (response.text or "").strip():
+                gemini_status = "active"
+                gemini_message = "Gemini AI phản hồi thành công."
+            else:
+                gemini_status = "error"
+                gemini_message = "Gemini AI không trả về nội dung."
+        except Exception as exc:
+            gemini_status = "error"
+            gemini_message = f"Gemini AI không phản hồi: {type(exc).__name__}"
+
+    smtp_status = "inactive"
+    smtp_message = "Chưa cấu hình SMTP_HOST."
+    smtp_host = os.getenv("SMTP_HOST", "").strip()
+    if smtp_host and not probe_integrations:
+        smtp_status = "active"
+        smtp_message = "SMTP_HOST đã cấu hình. Dùng Làm mới để kiểm tra kết nối thực tế."
+    elif smtp_host:
+        try:
+            with smtplib.SMTP(
+                smtp_host,
+                int(os.getenv("SMTP_PORT", "587")),
+                timeout=5,
+            ) as smtp:
+                smtp.ehlo()
+                if os.getenv("SMTP_TLS", "true").lower() == "true":
+                    smtp.starttls()
+                    smtp.ehlo()
+                smtp_username = os.getenv("SMTP_USERNAME", "").strip()
+                smtp_password = os.getenv("SMTP_PASSWORD", "")
+                if smtp_username:
+                    smtp.login(smtp_username, smtp_password)
+            smtp_status = "active"
+            smtp_message = "SMTP kết nối thành công."
+        except Exception as exc:
+            smtp_status = "error"
+            smtp_message = f"SMTP không kết nối được: {type(exc).__name__}"
+
+    return {
+        "accounts": {
+            "total": total_accounts,
+            "active": active_accounts,
+            "locked": locked_accounts,
+        },
+        "presence": {
+            "online": online_users,
+            "offline": offline_users,
+        },
+        "departments": departments_collection.count_documents({}),
+        "mongodb": {
+            "status": mongodb_status,
+            "message": mongodb_message,
+        },
+        "google_drive": {
+            "status": google_drive_status,
+            "connected_accounts": google_connection_count,
+        },
+        "gemini": {
+            "status": gemini_status,
+            "message": gemini_message,
+            "model": gemini_model,
+        },
+        "smtp": {
+            "status": smtp_status,
+            "message": smtp_message,
+            "host": smtp_host or None,
+        },
+        "updated_at": now.isoformat(),
+    }
 
 
 @router.delete("/sessions")

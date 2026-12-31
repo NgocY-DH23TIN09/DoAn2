@@ -158,7 +158,7 @@ def delete_employee(
     return {"message": "Đã xóa tài khoản nhân viên."}
 
 
-@router.get("/departments")
+@router.get("/departments", dependencies=[Depends(require_roles("admin"))])
 def list_departments():
     depts = list(departments_collection.find().sort("name", 1))
     if not depts:
@@ -212,6 +212,11 @@ def update_department(
         {"_id": ObjectId(department_id)},
         {"$set": {"name": name, "description": payload.description or ""}},
     )
+    if old.get("name") != name:
+        users_collection.update_many(
+            {"department": old["name"]},
+            {"$set": {"department": name}},
+        )
     record_audit(actor, "update", "department", department_id, changes={"name": name, "description": payload.description or ""})
     return {"id": department_id, "name": name, "description": payload.description or ""}
 
@@ -220,8 +225,15 @@ def update_department(
 def delete_department(department_id: str, actor: dict = Depends(require_roles("admin"))):
     if not ObjectId.is_valid(department_id):
         raise HTTPException(status_code=404, detail="Không tìm thấy phòng ban.")
-    deleted = departments_collection.find_one_and_delete({"_id": ObjectId(department_id)})
+    deleted = departments_collection.find_one({"_id": ObjectId(department_id)})
     if not deleted:
         raise HTTPException(status_code=404, detail="Không tìm thấy phòng ban.")
+    employee_count = users_collection.count_documents({"department": deleted["name"]})
+    if employee_count:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Phòng ban đang có {employee_count} nhân viên. Hãy chuyển nhân viên sang phòng ban khác trước khi xóa.",
+        )
+    departments_collection.delete_one({"_id": ObjectId(department_id)})
     record_audit(actor, "delete", "department", department_id, detail=deleted["name"])
     return {"message": "Đã xóa phòng ban."}

@@ -163,7 +163,7 @@ function makeEntry(title, detail, rawUrl) {
     label.textContent = title;
     if (clickable) {
         label.href = url.href;
-        label.target = "_blank";
+        label.target = "_self";
         label.rel = "noopener noreferrer";
     }
     const detailElement = document.createElement("small");
@@ -233,7 +233,7 @@ async function startConnection(email = null) {
     try {
         const query = email ? `?email=${encodeURIComponent(email)}` : "";
         const data = await api(`/connect${query}`, { method: "POST" });
-        window.location.assign(data.authorization_url);
+        window.top.location.assign(data.authorization_url);
     } catch (error) {
         setNotice(error.message);
         buttons.forEach(button => { button.disabled = false; });

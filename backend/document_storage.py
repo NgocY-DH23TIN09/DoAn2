@@ -52,6 +52,25 @@ def _bound_account_matches(binding: dict, client: workspace.OAuthClient) -> bool
     )
 
 
+def _shared_admin_owner(binding: dict, user: dict) -> bool:
+    if user.get("role") != "manager" or binding.get("owner_user_id") == user["id"]:
+        return False
+    owner_user_id = binding.get("owner_user_id", "")
+    if not ObjectId.is_valid(owner_user_id):
+        return False
+    owner = users_collection.find_one({"_id": ObjectId(owner_user_id)}, {"role": 1})
+    return bool(owner and owner.get("role") == "admin")
+
+
+def _active_admin_owner_id() -> str | None:
+    admin = users_collection.find_one(
+        {"role": "admin", "is_active": {"$ne": False}},
+        {"_id": 1},
+        sort=[("created_at", 1)],
+    )
+    return str(admin["_id"]) if admin else None
+
+
 def library_status(user: dict) -> dict:
     binding = settings_collection.find_one({"_id": LIBRARY_ID})
     can_manage = user.get("role") in {"admin", "manager"} and user.get("is_active", True)
@@ -99,7 +118,16 @@ def library_status(user: dict) -> dict:
                     )
         return {
             "ready": ready,
-            "can_activate": can_manage and linked and not reconnect_required and not ready and binding["owner_user_id"] == user["id"],
+            "can_activate": (
+                can_manage
+                and linked
+                and not reconnect_required
+                and not ready
+                and (
+                    binding["owner_user_id"] == user["id"]
+                    or _shared_admin_owner(binding, user)
+                )
+            ),
             "show_google_link": can_manage and binding["owner_user_id"] == user["id"] and (not linked or reconnect_required),
             "reconnect_required": reconnect_required,
             "folder_url": f"https://drive.google.com/drive/folders/{quote(binding['folder_id'], safe='')}" if can_manage and ready else None,
@@ -112,10 +140,29 @@ def library_status(user: dict) -> dict:
                 "Thư mục Google Drive đang chờ khởi tạo."
             ),
         }
-    linked = can_manage and client is not None and bool(workspace.connected_email(user["id"], client))
+    shared_admin_id = None
+    if user.get("role") == "manager" and not binding:
+        shared_admin_id = _active_admin_owner_id()
+    if shared_admin_id:
+        try:
+            client = workspace.load_client(user_id=shared_admin_id)
+        except workspace.GoogleWorkspaceError:
+            client = None
+    linked = can_manage and client is not None and bool(
+        workspace.connected_email(shared_admin_id or user["id"], client)
+    )
     return {
-        "ready": False, "can_activate": linked, "show_google_link": can_manage and not linked, "folder_url": None,
-        "message": "Chọn Drive làm kho lưu trữ để nhận tệp mới." if linked else "Thư viện đang chờ quản trị viên hoặc quản lý kết nối kho Google Drive.",
+        "ready": False,
+        "can_activate": linked,
+        "show_google_link": can_manage and user.get("role") != "manager" and not linked,
+        "folder_url": None,
+        "message": (
+            "Chọn Drive làm kho lưu trữ để nhận tệp mới."
+            if linked else
+            "Quản lý cần dùng kết nối Google của Admin để kích hoạt kho tài liệu."
+            if user.get("role") == "manager" else
+            "Thư viện đang chờ quản trị viên hoặc quản lý kết nối kho Google Drive."
+        ),
     }
 
 
@@ -338,11 +385,22 @@ def _ensure_folder(files, key: str, name: str, owner: dict, parent_id: str | Non
 
 def activate_library(user: dict) -> dict:
     with _drive_errors():
-        client = workspace.load_client(user_id=user["id"])
-        email = workspace.connected_email(user["id"], client)
+        binding = settings_collection.find_one({"_id": LIBRARY_ID})
+        owner_user_id = user["id"]
+        if user.get("role") == "manager" and not binding:
+            owner_user_id = _active_admin_owner_id() or user["id"]
+        if (
+            user.get("role") == "manager"
+            and binding
+            and binding.get("owner_user_id")
+            and _shared_admin_owner(binding, user)
+        ):
+            owner_user_id = binding["owner_user_id"]
+        client = workspace.load_client(user_id=owner_user_id)
+        email = workspace.connected_email(owner_user_id, client)
         if not email:
             raise workspace.GoogleWorkspaceError("Hãy liên kết Google Drive trước khi tạo kho tài liệu.", 409)
-        owner = {"owner_user_id": user["id"], "owner_email": email, "client_id": client.client_id}
+        owner = {"owner_user_id": owner_user_id, "owner_email": email, "client_id": client.client_id}
         _ensure_folder(_bound_files(owner), LIBRARY_ID, LIBRARY_NAME, owner)
     return library_status(user)
 

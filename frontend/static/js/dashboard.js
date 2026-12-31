@@ -30,20 +30,24 @@ function configureDashboard(user) {
             if (element.dataset.module.split(" ").includes("employees")) element.hidden = false;
         });
         document.querySelectorAll("#sidebar-menu > *").forEach(element => {
+            const isAdminOverviewNav = element.dataset.adminOnly !== undefined;
             const isEmployeeNav = element.dataset.module?.split(" ").includes("employees");
-            const isSettingsNav = element.textContent?.includes("Cài đặt & Phân quyền");
-            element.hidden = !(isEmployeeNav || isSettingsNav);
+            const isSettingsNav = element.id === "settings-nav";
+            element.hidden = !(isAdminOverviewNav || isEmployeeNav || isSettingsNav);
         });
         document.getElementById("createEmployeeForm").hidden = false;
         document.getElementById("systemSettingsPanel").hidden = false;
         const adminNotice = document.getElementById("adminRoleNotice");
-        if (adminNotice) adminNotice.hidden = false;
+        if (adminNotice) adminNotice.hidden = true;
         setTimeout(() => {
-            if (typeof switchTab === "function") switchTab("employees");
-            if (typeof loadEmployees === "function") loadEmployees();
+            if (typeof switchTab === "function") switchTab("admin-overview", document.getElementById("admin-overview-nav"));
+            if (typeof loadAdminOverview === "function") loadAdminOverview();
         }, 0);
         return;
     }
+    document.querySelectorAll("[data-admin-only]").forEach(element => {
+        element.hidden = true;
+    });
     document.querySelectorAll("[data-module]").forEach(element => {
         element.hidden = !element.dataset.module.split(" ").some(canAccess);
     });
@@ -404,55 +408,168 @@ document.getElementById("createEmployeeForm")?.addEventListener("submit", async 
         })
     });
 
-    async function loadDepartments() {
-        const list = document.getElementById("departmentList");
-        if (!list) return;
-        try {
-            const response = await fetch("/api/v1/employees/departments", { headers: getAuthHeaders() });
-            const departments = await response.json();
-            if (!response.ok) throw new Error(departments.detail || "Không tải được phòng ban.");
-            list.innerHTML = departments.map(department =>
-                `<span class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1">
-                    ${escapeHtml(department.name)}
-                    ${dashboardUser.role === "admin" ? `<button type="button" class="text-rose-600" onclick="deleteDepartment('${department.id}')">×</button>` : ""}
-                </span>`
-            ).join("");
-        } catch (error) {
-            list.textContent = error.message;
-        }
-    }
-
-    document.getElementById("createDepartmentForm")?.addEventListener("submit", async event => {
-        event.preventDefault();
-        const response = await fetch("/api/v1/employees/departments", {
-            method: "POST",
-            headers: getAuthHeaders({ "Content-Type": "application/json" }),
-            body: JSON.stringify({
-                name: document.getElementById("departmentName").value,
-                description: document.getElementById("departmentDescription").value,
-            }),
-        });
-        const data = await response.json();
-        if (!response.ok) alert(data.detail || "Không thể tạo phòng ban.");
-        else {
-            event.currentTarget.reset();
-            await loadDepartments();
-        }
-    });
-
-    async function deleteDepartment(departmentId) {
-        if (!confirm("Xóa phòng ban này?")) return;
-        const response = await fetch(`/api/v1/employees/departments/${departmentId}`, {
-            method: "DELETE",
-            headers: getAuthHeaders(),
-        });
-        if (response.ok) await loadDepartments();
-        else alert((await response.json()).detail || "Không thể xóa phòng ban.");
-    }
     const data = await res.json();
     if (res.ok) { alert("Đã tạo nhân viên (Mật khẩu mặc định: Welcome@123)"); e.target.reset(); loadEmployees(); }
     else { alert(data.detail || "Không thể thêm nhân viên"); }
 });
+
+let departmentCache = [];
+
+function showDepartmentStatus(message, isError = false) {
+    const status = document.getElementById("departmentStatus");
+    if (!status) return;
+    status.textContent = message;
+    status.hidden = false;
+    status.className = isError
+        ? "rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
+        : "rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700";
+}
+
+async function loadDepartments(force = false) {
+    const tbody = document.getElementById("departmentTableBody");
+    if (!tbody) return;
+    try {
+        const [departmentResponse, employeeResponse] = await Promise.all([
+            fetch("/api/v1/employees/departments", { headers: getAuthHeaders(), cache: "no-store" }),
+            fetch("/api/v1/employees/", { headers: getAuthHeaders(), cache: "no-store" }),
+        ]);
+        const departments = await departmentResponse.json();
+        const employees = await employeeResponse.json();
+        if (!departmentResponse.ok) throw new Error(departments.detail || "Không tải được phòng ban.");
+        if (!employeeResponse.ok) throw new Error(employees.detail || "Không tải được nhân viên.");
+        departmentCache = departments.map(department => ({
+            ...department,
+            employee_count: employees.filter(employee => employee.department === department.name).length,
+        }));
+        filterDepartments();
+        if (force) showDepartmentStatus("Đã cập nhật danh sách phòng ban.");
+    } catch (error) {
+        tbody.innerHTML = `<tr><td colspan="4" class="p-5 text-center text-rose-600">${escapeHtml(error.message)}</td></tr>`;
+        showDepartmentStatus(error.message, true);
+    }
+}
+
+function filterDepartments() {
+    const tbody = document.getElementById("departmentTableBody");
+    const search = document.getElementById("departmentSearch")?.value.trim().toLowerCase() || "";
+    if (!tbody) return;
+    const filtered = departmentCache.filter(department =>
+        department.name.toLowerCase().includes(search) ||
+        (department.description || "").toLowerCase().includes(search)
+    );
+    tbody.innerHTML = filtered.length ? filtered.map(department => `
+        <tr>
+            <td class="p-3 font-medium text-slate-800">${escapeHtml(department.name)}</td>
+            <td class="p-3 text-slate-600">${escapeHtml(department.description || "—")}</td>
+            <td class="p-3">
+                <button type="button" onclick="viewDepartmentEmployees('${department.id}', ${JSON.stringify(department.name).replaceAll('"', '&quot;')})" class="text-indigo-700 hover:underline">
+                    ${department.employee_count} nhân viên
+                </button>
+            </td>
+            <td class="p-3">
+                <button type="button" onclick="editDepartment('${department.id}', ${JSON.stringify(department.name).replaceAll('"', '&quot;')}, ${JSON.stringify(department.description || '').replaceAll('"', '&quot;')})" class="text-indigo-700 hover:underline">Sửa</button>
+                <button type="button" onclick="deleteDepartment('${department.id}', ${JSON.stringify(department.name).replaceAll('"', '&quot;')})" class="text-rose-700 hover:underline ml-3">Xóa</button>
+            </td>
+        </tr>
+    `).join("") : `<tr><td colspan="4" class="p-5 text-center text-slate-500">Không tìm thấy phòng ban.</td></tr>`;
+}
+
+document.getElementById("departmentForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const editId = document.getElementById("departmentEditId").value;
+    const payload = {
+        name: document.getElementById("departmentName").value,
+        description: document.getElementById("departmentDescription").value,
+    };
+    const response = await fetch(
+        editId ? `/api/v1/employees/departments/${editId}` : "/api/v1/employees/departments",
+        {
+            method: editId ? "PATCH" : "POST",
+            headers: getAuthHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify(payload),
+        },
+    );
+    const data = await response.json();
+    if (!response.ok) {
+        showDepartmentStatus(data.detail || "Không thể lưu phòng ban.", true);
+        return;
+    }
+    resetDepartmentForm();
+    await loadDepartments();
+    showDepartmentStatus(editId ? "Đã cập nhật phòng ban." : "Đã thêm phòng ban.");
+});
+
+function editDepartment(id, name, description) {
+    document.getElementById("departmentEditId").value = id;
+    document.getElementById("departmentName").value = name;
+    document.getElementById("departmentDescription").value = description;
+    document.getElementById("departmentFormTitle").textContent = "Chỉnh sửa phòng ban";
+    document.getElementById("departmentSubmit").textContent = "Lưu thay đổi";
+    document.getElementById("departmentCancel").hidden = false;
+    document.getElementById("departmentName").focus();
+}
+
+function resetDepartmentForm() {
+    document.getElementById("departmentForm").reset();
+    document.getElementById("departmentEditId").value = "";
+    document.getElementById("departmentFormTitle").textContent = "Thêm phòng ban mới";
+    document.getElementById("departmentSubmit").textContent = "Thêm phòng ban";
+    document.getElementById("departmentCancel").hidden = true;
+}
+
+async function deleteDepartment(id, name) {
+    const department = departmentCache.find(item => item.id === id);
+    if (department?.employee_count) {
+        showDepartmentStatus(`Không thể xóa "${name}" vì đang có ${department.employee_count} nhân viên.`, true);
+        return;
+    }
+    if (!confirm(`Xóa phòng ban "${name}"?`)) return;
+    const response = await fetch(`/api/v1/employees/departments/${id}`, {
+        method: "DELETE",
+        headers: getAuthHeaders(),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+        showDepartmentStatus(data.detail || "Không thể xóa phòng ban.", true);
+        return;
+    }
+    await loadDepartments();
+    showDepartmentStatus("Đã xóa phòng ban.");
+}
+
+async function viewDepartmentEmployees(id, name) {
+    const panel = document.getElementById("departmentEmployeesPanel");
+    const body = document.getElementById("departmentEmployeesBody");
+    const title = document.getElementById("departmentEmployeesTitle");
+    const count = document.getElementById("departmentEmployeesCount");
+    panel.hidden = false;
+    title.textContent = `Nhân viên - ${name}`;
+    body.innerHTML = '<tr><td colspan="4" class="p-5 text-center text-slate-500">Đang tải...</td></tr>';
+    try {
+        const response = await fetch(`/api/v1/employees/?department=${encodeURIComponent(name)}`, {
+            headers: getAuthHeaders(),
+            cache: "no-store",
+        });
+        const employees = await response.json();
+        if (!response.ok) throw new Error(employees.detail || "Không tải được nhân viên.");
+        count.textContent = `${employees.length} nhân viên thuộc phòng ban này`;
+        body.innerHTML = employees.length ? employees.map(employee => `
+            <tr>
+                <td class="p-3 font-medium">${escapeHtml(employee.full_name)}</td>
+                <td class="p-3 text-slate-600">${escapeHtml(employee.email)}</td>
+                <td class="p-3">${escapeHtml(employee.position)}</td>
+                <td class="p-3">${employee.is_active ? '<span class="text-emerald-600 font-medium">Hoạt động</span>' : '<span class="text-rose-600">Đã khóa</span>'}</td>
+            </tr>
+        `).join("") : '<tr><td colspan="4" class="p-5 text-center text-slate-500">Chưa có nhân viên.</td></tr>';
+        panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (error) {
+        body.innerHTML = `<tr><td colspan="4" class="p-5 text-center text-rose-600">${escapeHtml(error.message)}</td></tr>`;
+    }
+}
+
+function closeDepartmentEmployees() {
+    document.getElementById("departmentEmployeesPanel").hidden = true;
+}
 
 async function toggleEmployee(employeeId, isActive) {
     try {
@@ -881,49 +998,313 @@ async function loadUserPermissions() {
     const modules = {
         employees: "Nhân sự", documents: "Văn bản", tasks: "Công việc", meetings: "Cuộc họp",
         approvals: "Trình ký & Phê duyệt", document_archive: "Lưu trữ tài liệu",
-        assistant: "Trợ lý AI", reports: "Báo cáo thống kê"
+        assistant: "Trợ lý AI", reports: "Báo cáo thống kê", schedules: "Lịch làm việc"
     };
     const actions = ["view", "add", "edit", "delete"];
-    container.innerHTML = users.map(user => {
+    window.permissionUsersCache = users;
+    const departmentSelect = document.getElementById("permissionDepartmentFilter");
+    const departments = [...new Set(users.map(user => user.department).filter(Boolean))].sort();
+    departmentSelect.innerHTML = '<option value="">Tất cả phòng ban</option>' +
+        departments.map(department => `<option value="${escapeHtml(department)}">${escapeHtml(department)}</option>`).join("");
+    filterUserPermissions();
+}
+
+function filterUserPermissions() {
+    const container = document.getElementById("userPermissions");
+    const users = window.permissionUsersCache || [];
+    const search = document.getElementById("permissionUserSearch")?.value.trim().toLowerCase() || "";
+    const department = document.getElementById("permissionDepartmentFilter")?.value || "";
+    const role = document.getElementById("permissionRoleFilter")?.value || "";
+    const filtered = users.filter(user =>
+        (user.role !== "admin") &&
+        (!search || user.full_name.toLowerCase().includes(search) || user.email.toLowerCase().includes(search)) &&
+        (!department || user.department === department) &&
+        (!role || user.role === role)
+    );
+    const modules = {
+        employees: "Nhân sự", documents: "Văn bản", tasks: "Công việc", meetings: "Cuộc họp",
+        approvals: "Trình ký & Phê duyệt", document_archive: "Lưu trữ tài liệu",
+        assistant: "Trợ lý AI", reports: "Báo cáo thống kê", schedules: "Lịch làm việc"
+    };
+    const actions = ["view", "add", "edit", "delete"];
+    container.innerHTML = filtered.map(user => {
         if (user.role === "admin") return "";
         const permissions = user.permissions || {};
-        return `<div class="border rounded p-3 mb-3">
-            <strong>${escapeHtml(user.full_name)}</strong> <span class="text-xs text-slate-500">${escapeHtml(user.email)}</span>
-            ${Object.entries(modules).map(([module, label]) =>
-                `<div class="grid grid-cols-[140px_repeat(4,1fr)] gap-2 items-center text-xs mt-1">
-                    <span>${label}</span>${actions.map(action =>
-                        `<label><input type="checkbox" data-user="${user.id}" data-module="${module}" data-action="${action}"
-                        ${permissions[module]?.includes(action) ? "checked" : ""}> ${action}</label>`
-                    ).join("")}</div>`
-            ).join("")}
-            ${user.role !== "admin" ? `<button type="button" class="mt-2 text-xs text-indigo-700" onclick="saveUserPermissions('${user.id}')">Lưu quyền tài khoản</button>` : ""}
+        const panelId = `permission-panel-${user.id}`;
+        return `<div class="border rounded-xl p-4 mb-3">
+            <div class="flex items-center justify-between gap-3">
+                <div><strong>${escapeHtml(user.full_name)}</strong> <span class="text-xs text-slate-500">${escapeHtml(user.email)}</span><div class="text-xs text-slate-500">${escapeHtml(user.department || "Chưa phân phòng")} · ${user.role === "manager" ? "Quản lý" : "Nhân viên"}</div></div>
+                <button type="button" onclick="togglePermissionPanel('${panelId}')" class="text-indigo-700 text-sm">Thu gọn/Mở rộng</button>
+            </div>
+            <div id="${panelId}" hidden class="mt-3">
+                ${Object.entries(modules).map(([module, label]) =>
+                    `<div class="grid grid-cols-[140px_repeat(4,1fr)] gap-2 items-center text-xs mt-1">
+                        <span>${label}</span>${actions.map(action =>
+                            `<label><input type="checkbox" data-user="${user.id}" data-module="${module}" data-action="${action}"
+                            ${permissions[module]?.includes(action) ? "checked" : ""}> ${action}</label>`
+                        ).join("")}</div>`
+                ).join("")}
+                <button type="button" class="mt-3 text-sm text-indigo-700 font-semibold" onclick="saveUserPermissions('${user.id}')">Lưu quyền tài khoản</button>
+            </div>
         </div>`;
-    }).join("");
+    }).join("") || '<p class="text-sm text-slate-500 p-3">Không tìm thấy nhân viên phù hợp.</p>';
+}
+
+function togglePermissionPanel(panelId) {
+    const panel = document.getElementById(panelId);
+    panel.hidden = !panel.hidden;
+}
+
+function storageStatusCard(title, value, detail, tone, icon) {
+    const tones = {
+        emerald: "bg-emerald-50 text-emerald-600",
+        rose: "bg-rose-50 text-rose-600",
+        amber: "bg-amber-50 text-amber-600",
+        slate: "bg-slate-100 text-slate-600",
+        indigo: "bg-indigo-50 text-indigo-600",
+    };
+    return `<article class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+        <div class="flex items-start justify-between gap-3">
+            <div><p class="text-sm font-medium text-slate-500">${title}</p><p class="text-2xl font-bold text-slate-800 mt-2">${value}</p></div>
+            <span class="w-10 h-10 rounded-xl flex items-center justify-center ${tones[tone] || tones.slate}"><i data-lucide="${icon}" class="w-5 h-5"></i></span>
+        </div>
+        <p class="text-xs text-slate-500 mt-3 leading-relaxed">${detail}</p>
+    </article>`;
+}
+
+async function loadStorageOverview(probe = false) {
+    const cards = document.getElementById("storageCards");
+    const errorBox = document.getElementById("storageError");
+    if (!cards || !errorBox) return;
+    try {
+        const [overviewResponse, googleResponse, integrationResponse] = await Promise.all([
+            fetch("/api/v1/settings/storage-overview", { headers: getAuthHeaders(), cache: "no-store" }),
+            fetch("/api/v1/google/status", { headers: getAuthHeaders(), cache: "no-store" }),
+            fetch(`/api/auth/admin/system-overview?probe_integrations=${probe}`, { headers: getAuthHeaders(), cache: "no-store" }),
+        ]);
+        const [overview, google, integrations] = await Promise.all([
+            overviewResponse.json(), googleResponse.json(), integrationResponse.json(),
+        ]);
+        if (!overviewResponse.ok) throw new Error(overview.detail || "Không tải được kho lưu trữ.");
+        if (!googleResponse.ok) throw new Error(google.detail || "Không kiểm tra được Google.");
+        if (!integrationResponse.ok) throw new Error(integrations.detail || "Không kiểm tra được tích hợp.");
+        const storage = overview.storage;
+        const driveConnected = Boolean(google.connected);
+        const syncReady = Boolean(storage.ready);
+        const geminiActive = integrations.gemini.status === "active";
+        const smtpActive = integrations.smtp.status === "active";
+        cards.innerHTML =
+            storageStatusCard("Google Drive", driveConnected ? "Đã kết nối" : "Chưa kết nối", google.email || google.message, driveConnected ? "emerald" : "slate", "cloud") +
+            storageStatusCard("Đồng bộ tài liệu", syncReady ? "Đã đồng bộ" : storage.reconnect_required ? "Cần kết nối lại" : "Chưa kích hoạt", storage.inventory_error || storage.message, syncReady ? "emerald" : storage.reconnect_required ? "rose" : "amber", "refresh-cw") +
+            storageStatusCard("Tổng tài liệu", overview.documents.total, "Số tài liệu hiện có trong MongoDB", "indigo", "files") +
+            storageStatusCard("Gemini AI", geminiActive ? "Hoạt động" : integrations.gemini.status === "error" ? "Lỗi" : overview.gemini.configured ? "Đã cấu hình" : "Chưa cấu hình", integrations.gemini.message, geminiActive ? "emerald" : integrations.gemini.status === "error" ? "rose" : overview.gemini.configured ? "amber" : "slate", "sparkles") +
+            storageStatusCard("SMTP", smtpActive ? "Hoạt động" : integrations.smtp.status === "error" ? "Lỗi" : overview.smtp.configured ? "Đã cấu hình" : "Chưa cấu hình", integrations.smtp.message, smtpActive ? "emerald" : integrations.smtp.status === "error" ? "rose" : overview.smtp.configured ? "amber" : "slate", "mail") +
+            storageStatusCard("API Key Gemini", overview.gemini.configured ? "Đã cấu hình" : "Chưa cấu hình", `Model: ${overview.gemini.model}`, overview.gemini.configured ? "emerald" : "slate", "key-round");
+        document.getElementById("storageGoogleDetail").textContent =
+            `${google.email ? `Tài khoản: ${google.email}` : google.message} ${google.configured ? "OAuth đã cấu hình." : "OAuth chưa cấu hình."}`;
+        document.getElementById("storageLibraryDetail").textContent =
+            `${storage.message || "Không có thông tin."}${storage.inventory_error ? ` Lỗi: ${storage.inventory_error}` : ""}`;
+        document.getElementById("storageGeminiDetail").textContent =
+            `${overview.gemini.configured ? "GEMINI_API_KEY đã cấu hình." : "GEMINI_API_KEY chưa cấu hình."} Model: ${overview.gemini.model}. ${integrations.gemini.message}`;
+        document.getElementById("storageSmtpDetail").textContent =
+            `${overview.smtp.configured ? "SMTP_HOST đã cấu hình." : "SMTP_HOST chưa cấu hình."} ${overview.smtp.username_configured ? "Username SMTP đã cấu hình." : "Username SMTP chưa cấu hình."} TLS: ${overview.smtp.tls ? "Bật" : "Tắt"}. ${integrations.smtp.message}`;
+        const activate = document.getElementById("storageActivate");
+        activate.disabled = !storage.can_activate && !storage.can_sync;
+        activate.textContent = storage.ready ? "Đồng bộ kho tài liệu" : "Kích hoạt kho tài liệu";
+        errorBox.hidden = true;
+        if (window.lucide) lucide.createIcons();
+    } catch (error) {
+        errorBox.textContent = error.message || "Không thể tải trạng thái kho lưu trữ.";
+        errorBox.hidden = false;
+    }
+}
+
+async function checkStorageConnections() {
+    await loadStorageOverview(true);
+}
+
+async function activateStorageLibrary() {
+    const errorBox = document.getElementById("storageError");
+    try {
+        const response = await fetch("/api/v1/documents/storage", {
+            method: "POST",
+            headers: getAuthHeaders(),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Không thể kích hoạt/đồng bộ kho.");
+        await loadStorageOverview(false);
+    } catch (error) {
+        errorBox.textContent = error.message || "Không thể kích hoạt/đồng bộ kho.";
+        errorBox.hidden = false;
+    }
+}
+
+let auditPage = 1;
+let auditPages = 1;
+let auditFilters = {};
+
+function auditActionLabel(action) {
+    return {
+        create: "Tạo mới",
+        update: "Cập nhật",
+        delete: "Xóa",
+        update_status: "Cập nhật trạng thái",
+        approved: "Phê duyệt",
+        rejected: "Từ chối",
+    }[action] || action;
+}
+
+function auditEntityLabel(entity) {
+    return {
+        employee: "Nhân viên",
+        department: "Phòng ban",
+        document: "Văn bản",
+        task: "Công việc",
+        meeting: "Cuộc họp",
+        schedule: "Lịch làm việc",
+        approval: "Trình ký",
+    }[entity] || entity;
+}
+
+async function loadAuditPage(page = auditPage) {
+    const tbody = document.getElementById("auditTableBody");
+    const errorBox = document.getElementById("auditPageError");
+    if (!tbody || !errorBox) return;
+    const params = new URLSearchParams({
+        page: String(page),
+        page_size: "20",
+        ...(auditFilters.search ? { search: auditFilters.search } : {}),
+        ...(auditFilters.date_from ? { date_from: auditFilters.date_from } : {}),
+        ...(auditFilters.date_to ? { date_to: auditFilters.date_to } : {}),
+        ...(auditFilters.action ? { action: auditFilters.action } : {}),
+    });
+    try {
+        const response = await fetch(`/api/v1/settings/audit/logs?${params}`, {
+            headers: getAuthHeaders(),
+            cache: "no-store",
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Không tải được nhật ký.");
+        auditPage = data.page;
+        auditPages = data.pages;
+        const actionSelect = document.getElementById("auditAction");
+        if (actionSelect && !actionSelect.dataset.loaded) {
+            actionSelect.insertAdjacentHTML(
+                "beforeend",
+                data.action_types.map(action =>
+                    `<option value="${escapeHtml(action)}">${escapeHtml(auditActionLabel(action))}</option>`
+                ).join("")
+            );
+            actionSelect.dataset.loaded = "true";
+        }
+        tbody.innerHTML = data.items.length ? data.items.map(item => `
+            <tr>
+                <td class="p-3 text-slate-600">${escapeHtml(new Date(item.created_at).toLocaleString("vi-VN"))}</td>
+                <td class="p-3">
+                    <div class="font-medium">${escapeHtml(item.actor_name || "Không xác định")}</div>
+                    <div class="text-xs text-slate-500">${escapeHtml(item.actor_email || "")}</div>
+                </td>
+                <td class="p-3">${escapeHtml(auditActionLabel(item.action))}</td>
+                <td class="p-3">${escapeHtml(auditEntityLabel(item.entity_type))}<div class="text-xs text-slate-500">${escapeHtml(item.detail || item.entity_id)}</div></td>
+                <td class="p-3">${item.result === "success" ? '<span class="text-emerald-600 font-medium">Thành công</span>' : escapeHtml(item.result)}</td>
+                <td class="p-3"><button type="button" onclick="viewAuditDetail('${item.id}')" class="text-indigo-700 hover:underline">Xem</button></td>
+            </tr>
+        `).join("") : '<tr><td colspan="6" class="p-5 text-center text-slate-500">Không có nhật ký phù hợp.</td></tr>';
+        document.getElementById("auditPageSummary").textContent =
+            data.total ? `Tổng ${data.total} hoạt động · Trang ${data.page}/${data.pages || 1}` : "Không có dữ liệu";
+        document.getElementById("auditPageNumber").textContent = `Trang ${data.page}/${data.pages || 1}`;
+        document.getElementById("auditPrev").disabled = data.page <= 1;
+        document.getElementById("auditNext").disabled = data.page >= data.pages;
+        errorBox.hidden = true;
+    } catch (error) {
+        errorBox.textContent = error.message || "Không thể tải nhật ký.";
+        errorBox.hidden = false;
+    }
+}
+
+function applyAuditFilters() {
+    auditFilters = {
+        search: document.getElementById("auditSearch").value.trim(),
+        date_from: document.getElementById("auditDateFrom").value,
+        date_to: document.getElementById("auditDateTo").value,
+        action: document.getElementById("auditAction").value,
+    };
+    if (auditFilters.date_from && auditFilters.date_to && auditFilters.date_from > auditFilters.date_to) {
+        document.getElementById("auditPageError").textContent = "Ngày bắt đầu không được sau ngày kết thúc.";
+        document.getElementById("auditPageError").hidden = false;
+        return;
+    }
+    loadAuditPage(1);
+}
+
+function resetAuditFilters() {
+    document.getElementById("auditSearch").value = "";
+    document.getElementById("auditDateFrom").value = "";
+    document.getElementById("auditDateTo").value = "";
+    document.getElementById("auditAction").value = "";
+    auditFilters = {};
+    loadAuditPage(1);
+}
+
+function changeAuditPage(delta) {
+    const next = auditPage + delta;
+    if (next < 1 || next > auditPages) return;
+    loadAuditPage(next);
+}
+
+async function viewAuditDetail(auditId) {
+    const dialog = document.getElementById("auditDetailDialog");
+    const content = document.getElementById("auditDetailContent");
+    content.innerHTML = '<p class="text-slate-500">Đang tải...</p>';
+    dialog.showModal();
+    try {
+        const response = await fetch(`/api/v1/settings/audit/logs/${auditId}`, {
+            headers: getAuthHeaders(),
+            cache: "no-store",
+        });
+        const item = await response.json();
+        if (!response.ok) throw new Error(item.detail || "Không tải được chi tiết.");
+        content.innerHTML = `
+            <div><span class="text-slate-500">Thời gian:</span> <strong>${escapeHtml(new Date(item.created_at).toLocaleString("vi-VN"))}</strong></div>
+            <div><span class="text-slate-500">Người thực hiện:</span> <strong>${escapeHtml(item.actor_name || "Không xác định")}</strong> ${escapeHtml(item.actor_email || "")}</div>
+            <div><span class="text-slate-500">Hành động:</span> <strong>${escapeHtml(auditActionLabel(item.action))}</strong></div>
+            <div><span class="text-slate-500">Đối tượng:</span> <strong>${escapeHtml(auditEntityLabel(item.entity_type))}</strong> · ${escapeHtml(item.entity_id)}</div>
+            <div><span class="text-slate-500">Kết quả:</span> <strong>${item.result === "success" ? "Thành công" : escapeHtml(item.result)}</strong></div>
+            <div><span class="text-slate-500">Chi tiết:</span> ${escapeHtml(item.detail || "Không có")}</div>
+            <div><span class="text-slate-500">Thay đổi:</span><pre class="mt-2 bg-slate-50 border border-slate-200 rounded-lg p-3 overflow-auto text-xs">${escapeHtml(JSON.stringify(item.changes || {}, null, 2))}</pre></div>
+        `;
+    } catch (error) {
+        content.innerHTML = `<p class="text-rose-600">${escapeHtml(error.message)}</p>`;
+    }
 }
 
 async function saveUserPermissions(userId) {
     const modules = [
         "employees", "documents", "tasks", "meetings", "approvals",
-        "document_archive", "assistant", "reports"
+        "document_archive", "assistant", "reports", "schedules"
     ];
     const permissions = Object.fromEntries(modules.map(module => [module, []]));
     for (const input of document.querySelectorAll(`[data-user="${userId}"][data-action]:checked`)) {
         permissions[input.dataset.module] ||= [];
         permissions[input.dataset.module].push(input.dataset.action);
     }
-    const response = await fetch(`/api/v1/settings/permissions/users/${userId}`, {
-        method: "PUT", headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ permissions })
-    });
-    const data = await requireSuccessfulResponse(response, "Không lưu được quyền tài khoản.");
-    document.getElementById("settingsStatus").textContent = data.message;
+    try {
+        const response = await fetch(`/api/v1/settings/permissions/users/${userId}`, {
+            method: "PUT", headers: getAuthHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ permissions })
+        });
+        const data = await requireSuccessfulResponse(response, "Không lưu được quyền tài khoản.");
+        showSettingsStatus(data.message, false);
+    } catch (error) {
+        showSettingsStatus(error.message || "Không lưu được quyền tài khoản.", true);
+    }
 }
 
 function renderPermissionMatrix(permissions) {
     const labels = {
         employees: "Nhân sự", documents: "Văn bản", tasks: "Công việc", meetings: "Cuộc họp",
         approvals: "Trình ký & Phê duyệt", document_archive: "Lưu trữ tài liệu",
-        assistant: "Trợ lý AI", reports: "Báo cáo thống kê"
+        assistant: "Trợ lý AI", reports: "Báo cáo thống kê", schedules: "Lịch làm việc"
     };
     document.getElementById("permissionMatrix").innerHTML = `
         <table class="w-full text-sm">
@@ -984,10 +1365,52 @@ async function saveSettings() {
             })
         });
         const data = await requireSuccessfulResponse(res, "Không lưu được cài đặt hệ thống.");
-        status.textContent = data.message;
+        showSettingsStatus(data.message, false);
     } catch (error) {
-        status.textContent = error.message;
+        showSettingsStatus(error.message, true);
     } finally {
         button.disabled = false;
     }
+}
+
+function showSettingsStatus(message, isError) {
+        const status = document.getElementById("settingsStatus");
+        status.textContent = message;
+        status.className = isError
+            ? "text-sm rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700"
+            : "text-sm rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-700";
+    }
+
+function exportPermissionBackup() {
+        const matrix = {};
+        for (const role of ["manager", "employee"]) {
+            matrix[role] = Array.from(
+                document.querySelectorAll(`#permissionMatrix input[data-role="${role}"]:checked`),
+                input => input.value,
+            );
+        }
+        const payload = {
+            exported_at: new Date().toISOString(),
+            organization_name: document.getElementById("cfgOrgName").value,
+            language: document.getElementById("cfgLanguage")?.value || currentLang,
+            theme: currentTheme,
+            ai_auto_summarize: document.getElementById("cfgAiAuto").checked,
+            require_two_step_approval: document.getElementById("cfgTwoStep").checked,
+            role_permissions: matrix,
+            user_permissions: (window.permissionUsersCache || []).filter(user => user.role !== "admin").map(user => ({
+                id: user.id,
+                full_name: user.full_name,
+                email: user.email,
+                role: user.role,
+                department: user.department,
+                permissions: user.permissions || {},
+            })),
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `nexusoffice-permissions-${new Date().toISOString().slice(0, 10)}.json`;
+        link.click();
+        URL.revokeObjectURL(url);
 }

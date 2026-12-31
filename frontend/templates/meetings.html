@@ -276,11 +276,6 @@
         async function connectGoogleCalendar() {
             const button = document.getElementById("btnConnectGoogle");
             const statusText = document.getElementById("googleCalendarStatus");
-            const authorizationWindow = window.open(
-                "about:blank",
-                "google-calendar-authorization",
-                "popup,width=520,height=720"
-            );
             button.disabled = true;
             try {
                 const response = await fetch("/api/v1/meetings/google/connect", {
@@ -290,28 +285,15 @@
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.detail || "Không thể kết nối Google Calendar.");
                 if (data.status === "connected") {
-                    if (authorizationWindow) authorizationWindow.close();
                     await loadGoogleCalendarStatus();
                     return;
                 }
                 if (!data.authorization_url) {
                     throw new Error("Không nhận được liên kết cấp quyền Google.");
                 }
-                if (authorizationWindow) {
-                    authorizationWindow.location.replace(data.authorization_url);
-                } else {
-                    window.location.assign(data.authorization_url);
-                    return;
-                }
-                statusText.textContent = "Đã mở Google trong cửa sổ mới. Hãy đăng nhập và chấp nhận quyền Calendar.";
-
-                for (let attempt = 0; attempt < 60; attempt += 1) {
-                    await new Promise(resolve => window.setTimeout(resolve, 2000));
-                    const status = await loadGoogleCalendarStatus();
-                    if (status === "connected" || status === "error") break;
-                }
+                window.top.location.assign(data.authorization_url);
+                return;
             } catch (error) {
-                if (authorizationWindow) authorizationWindow.close();
                 statusText.textContent = error.message;
             } finally {
                 button.disabled = false;
@@ -353,7 +335,7 @@
                 if (data.meet_url) {
                     const link = document.createElement("a");
                     link.href = data.meet_url;
-                    link.target = "_blank";
+                    link.target = "_self";
                     link.rel = "noopener noreferrer";
                     link.className = "mt-1 inline-block font-semibold text-blue-700 underline";
                     link.textContent = data.meet_url;
@@ -362,7 +344,7 @@
                 if (data.calendar_url) {
                     const calendarLink = document.createElement("a");
                     calendarLink.href = data.calendar_url;
-                    calendarLink.target = "_blank";
+                    calendarLink.target = "_self";
                     calendarLink.rel = "noopener noreferrer";
                     calendarLink.className = "mt-1 block text-blue-700 underline";
                     calendarLink.textContent = "Mở sự kiện trên Google Calendar";

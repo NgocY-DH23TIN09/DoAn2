@@ -167,7 +167,10 @@ def connect(
 
 
 def _callback_result(result: str, *, clear_cookie: bool = True) -> RedirectResponse:
-    response = RedirectResponse(f"/google-workspace?google={result}", status_code=303)
+    response = RedirectResponse(
+        f"/dashboard?module=google-workspace&google={result}",
+        status_code=303,
+    )
     response.headers.update({"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
     if clear_cookie:
         response.delete_cookie(CALLBACK_COOKIE, path=workspace.CALLBACK_PATH, httponly=True, samesite="lax")

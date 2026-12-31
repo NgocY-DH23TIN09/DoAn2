@@ -203,23 +203,35 @@ def dashboard_page(request: Request):
     return templates.TemplateResponse(request=request, name="dashboard.html", context={})
 
 
+def _is_embedded_frame(request: Request) -> bool:
+    return request.headers.get("sec-fetch-dest", "").lower() == "iframe"
+
+
 @app.get("/google-workspace")
 def google_workspace_page(request: Request):
+    if not _is_embedded_frame(request):
+        return RedirectResponse(url="/dashboard?module=google-workspace")
     return templates.TemplateResponse(request=request, name="google_workspace.html", context={})
 
 
 @app.get("/tasks")
 def tasks_page(request: Request):
+    if not _is_embedded_frame(request):
+        return RedirectResponse(url="/dashboard?module=tasks")
     return templates.TemplateResponse(request=request, name="tasks.html", context={})
 
 
 @app.get("/documents")
 def documents_page(request: Request):
+    if not _is_embedded_frame(request):
+        return RedirectResponse(url="/dashboard?module=documents")
     return templates.TemplateResponse(request=request, name="documents.html", context={})
 
 
 @app.get("/meetings")
 def meetings_page(request: Request):
+    if not _is_embedded_frame(request):
+        return RedirectResponse(url="/dashboard?module=meetings")
     return templates.TemplateResponse(request=request, name="meetings.html", context={})
 
 

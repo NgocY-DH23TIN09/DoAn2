@@ -139,7 +139,11 @@ def _run_google_oauth(user_id: str, ready: threading.Event, result: dict):
             port=0,
             open_browser=False,
             authorization_prompt_message=None,
-            success_message="Kết nối Google Calendar thành công. Hãy quay lại ứng dụng.",
+            success_message=(
+                "Kết nối Google Calendar thành công. "
+                '<a href="http://127.0.0.1:8000/dashboard?module=meetings">'
+                "Quay lại NexusOffice</a>"
+            ),
             access_type="offline",
             prompt="consent",
             timeout_seconds=600,

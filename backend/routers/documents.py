@@ -402,7 +402,7 @@ def update_document(doc_id: str, payload: DocumentUpdate, current_user: dict = D
 
 
 @router.delete("/api/v1/documents/{doc_id}")
-def delete_document_and_drive_file(doc_id: str, current_user: dict = Depends(require_roles("admin", "manager"))):
+def delete_document_and_drive_file(doc_id: str, current_user: dict = Depends(require_roles("manager"))):
     if not current_user.get("is_active", True):
         raise HTTPException(status_code=403, detail="Tài khoản đã bị khóa.")
     if not ObjectId.is_valid(doc_id):
@@ -624,7 +624,7 @@ async def upload_document(
 
 
 @router.post("/api/v1/documents/{doc_id}/reanalyze")
-def reanalyze_document(doc_id: str, current_user: dict = Depends(require_roles("admin", "manager"))):
+def reanalyze_document(doc_id: str, current_user: dict = Depends(require_roles("manager"))):
     if not current_user.get("is_active", True):
         raise HTTPException(status_code=403, detail="Tài khoản đã bị khóa.")
     if not ObjectId.is_valid(doc_id):
@@ -677,7 +677,7 @@ def reanalyze_document(doc_id: str, current_user: dict = Depends(require_roles("
 def review_document(
     doc_id: str,
     action: str,
-    current_user: dict = Depends(require_roles("admin", "manager")),
+    current_user: dict = Depends(require_roles("manager")),
 ):
     if action not in {"approved", "rejected"}:
         raise HTTPException(status_code=400, detail="Trạng thái duyệt không hợp lệ.")

@@ -48,47 +48,63 @@
             </div>
 
             <nav class="p-4 space-y-1 overflow-y-auto" id="sidebar-menu">
-                <button onclick="switchTab('dashboard', this)" class="nav-btn active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg bg-indigo-600 text-white font-medium transition text-sm">
+                <button id="admin-overview-nav" data-admin-only onclick="switchTab('admin-overview', this); loadAdminOverview();" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
+                    <i data-lucide="activity" class="w-4 h-4 shrink-0"></i>
+                    <span>Tổng quan hệ thống</span>
+                </button>
+                <button id="dashboard-nav" onclick="switchTab('dashboard', this)" class="nav-btn active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg bg-indigo-600 text-white font-medium transition text-sm">
                     <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
                     <span>Tổng quan (Dashboard)</span>
                 </button>
-                <a href="/tasks" data-module="tasks" hidden class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
+                <button type="button" onclick="openEmbedded('tasks', this)" data-module="tasks" data-embedded="tasks" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
                     <i data-lucide="check-square" class="w-4 h-4 shrink-0"></i>
                     <span>Quản lý Công việc</span>
-                </a>
-                <a href="/documents" data-module="documents" hidden class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
-                    <i data-lucide="book-open-check" class="w-4 h-4 shrink-0"></i>
-                    <span>Tài liệu & Wiki AI</span>
-                </a>
+                </button>
                 <button onclick="switchTab('schedules', this); loadSchedules();" data-module="schedules" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
                     <i data-lucide="calendar-days" class="w-4 h-4 shrink-0"></i>
                     <span>Lịch làm việc</span>
                 </button>
-                <a href="/meetings" data-module="meetings" hidden class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
+                <button type="button" onclick="openEmbedded('documents', this)" data-module="documents" data-embedded="documents" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
+                    <i data-lucide="book-open-check" class="w-4 h-4 shrink-0"></i>
+                    <span>Tài liệu & Wiki AI</span>
+                </button>
+                <button type="button" onclick="openEmbedded('meetings', this)" data-module="meetings" data-embedded="meetings" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
                     <i data-lucide="video" class="w-4 h-4 shrink-0"></i>
                     <span>Phòng họp thông minh</span>
-                </a>
-                <a href="/google-workspace" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
+                </button>
+                <button type="button" onclick="openEmbedded('google-workspace', this)" data-embedded="google-workspace" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
                     <i data-lucide="cloud" class="w-4 h-4 shrink-0"></i>
                     <span>Google Lịch & Drive</span>
-                </a>
+                </button>
                 <button onclick="switchTab('workflow', this); if (canAccess('documents')) loadDocuments(); loadApprovals();" data-module="documents approvals" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
                     <i data-lucide="file-signature" class="w-4 h-4 shrink-0"></i>
                     <span>Trình ký & Phê duyệt</span>
                 </button>
-                <button onclick="switchTab('employees', this); loadEmployees();" data-module="employees" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
+                <button id="employees-nav" onclick="switchTab('employees', this); loadEmployees();" data-module="employees" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
                     <i data-lucide="users" class="w-4 h-4 shrink-0"></i>
                     <span>Quản lý nhân viên</span>
+                </button>
+                <button id="departments-nav" data-admin-only onclick="switchTab('departments', this); loadDepartments();" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
+                    <i data-lucide="building-2" class="w-4 h-4 shrink-0"></i>
+                    <span>Quản lý phòng ban</span>
+                </button>
+                <button id="storage-nav" data-admin-only onclick="switchTab('storage', this); loadStorageOverview();" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
+                    <i data-lucide="archive" class="w-4 h-4 shrink-0"></i>
+                    <span>Kho lưu trữ & Tích hợp</span>
+                </button>
+                <button id="audit-nav" data-admin-only onclick="switchTab('audit', this); loadAuditPage();" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
+                    <i data-lucide="scroll-text" class="w-4 h-4 shrink-0"></i>
+                    <span>Nhật ký hoạt động</span>
                 </button>
                 <button onclick="switchTab('reports', this); loadReports();" data-module="reports" hidden class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
                     <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
                     <span>Báo cáo thống kê</span>
                 </button>
-                <button onclick="toggleAI()" data-assistant hidden class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
+                <button id="ai-nav" onclick="toggleAI()" data-assistant hidden class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
                     <i data-lucide="bot" class="w-4 h-4 shrink-0"></i>
                     <span>Trợ lý AI</span>
                 </button>
-                <button onclick="switchTab('settings', this); loadSettings();" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
+                <button id="settings-nav" onclick="switchTab('settings', this); loadSettings();" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg hover:bg-slate-800 hover:text-white transition text-sm">
                     <i data-lucide="settings" class="w-4 h-4 shrink-0"></i>
                     <span>Cài đặt & Phân quyền</span>
                 </button>
@@ -137,6 +153,7 @@
                         <div class="p-3 bg-indigo-600 text-white rounded-xl shrink-0">
                             <i data-lucide="sparkles" class="w-6 h-6"></i>
                         </div>
+
                         <div class="flex-1">
                             <h2 class="text-lg font-bold text-slate-800">Chào <span id="greeting-name">bạn</span>! Văn phòng số của bạn:</h2>
                             <p class="text-slate-600 text-sm mt-1 leading-relaxed">
@@ -146,7 +163,7 @@
                                 <button onclick="toggleAI()" data-assistant hidden class="text-xs bg-white border border-indigo-200 text-indigo-700 px-3 py-1.5 rounded-full font-medium hover:bg-indigo-600 hover:text-white transition">
                                     Hỏi về tài liệu
                                 </button>
-                                <a href="/tasks" class="text-xs bg-white border border-indigo-200 text-indigo-700 px-3 py-1.5 rounded-full font-medium hover:bg-indigo-600 hover:text-white transition">📅 Xem công việc</a>
+                                <a href="/tasks" onclick="navigateModule('tasks'); return false;" class="text-xs bg-white border border-indigo-200 text-indigo-700 px-3 py-1.5 rounded-full font-medium hover:bg-indigo-600 hover:text-white transition">📅 Xem công việc</a>
                             </div>
                         </div>
                     </div>
@@ -158,7 +175,7 @@
                         <p class="text-sm text-slate-500 mt-1">Truy cập nhanh các công cụ AI và cộng tác.</p>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        <a href="/documents" class="group bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:border-indigo-300 hover:shadow-md transition">
+                        <a href="/documents" onclick="navigateModule('documents'); return false;" class="group bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:border-indigo-300 hover:shadow-md transition">
                             <div class="flex items-start gap-4">
                                 <span class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
                                     <i data-lucide="book-open-check" class="w-5 h-5"></i>
@@ -169,7 +186,7 @@
                                 </span>
                             </div>
                         </a>
-                        <a href="/meetings" class="group bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:border-emerald-300 hover:shadow-md transition">
+                        <a href="/meetings" onclick="navigateModule('meetings'); return false;" class="group bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:border-emerald-300 hover:shadow-md transition">
                             <div class="flex items-start gap-4">
                                 <span class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                                     <i data-lucide="video" class="w-5 h-5"></i>
@@ -180,7 +197,7 @@
                                 </span>
                             </div>
                         </a>
-                        <a href="/tasks" class="group bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:border-amber-300 hover:shadow-md transition">
+                        <a href="/tasks" onclick="navigateModule('tasks'); return false;" class="group bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:border-amber-300 hover:shadow-md transition">
                             <div class="flex items-start gap-4">
                                 <span class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
                                     <i data-lucide="check-square" class="w-5 h-5"></i>
@@ -204,7 +221,7 @@
                         </div>
                         <div class="space-y-3">
                             <p class="text-sm text-slate-500">Danh sách công việc thực tế, trạng thái và hạn hoàn thành được cập nhật tại trang Công việc.</p>
-                            <a href="/tasks" class="inline-flex text-sm font-medium text-indigo-700 hover:underline">Mở danh sách công việc →</a>
+                            <a href="/tasks" onclick="navigateModule('tasks'); return false;" class="inline-flex text-sm font-medium text-indigo-700 hover:underline">Mở danh sách công việc →</a>
                         </div>
                     </div>
 
@@ -217,10 +234,45 @@
                         </div>
                         <div class="space-y-3">
                             <p class="text-sm text-slate-500">Tạo biên bản và xem lịch sử cuộc họp thực tế tại Phòng họp thông minh.</p>
-                            <a href="/meetings" class="inline-flex text-sm font-medium text-emerald-700 hover:underline">Mở Phòng họp thông minh →</a>
+                            <a href="/meetings" onclick="navigateModule('meetings'); return false;" class="inline-flex text-sm font-medium text-emerald-700 hover:underline">Mở Phòng họp thông minh →</a>
                         </div>
                     </div>
                 </div>
+            </div>
+
+            <div id="tab-admin-overview" class="tab-content hidden space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">Tổng quan hệ thống</h2>
+                        <p class="text-sm text-slate-500 mt-1">Trạng thái tài khoản, kết nối và dịch vụ NexusOffice theo dữ liệu thực tế.</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span id="adminOverviewUpdated" class="text-xs text-slate-500">Chưa cập nhật</span>
+                        <button type="button" onclick="loadAdminOverview(true)" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                            Làm mới
+                        </button>
+                    </div>
+                </div>
+                <div id="adminOverviewError" hidden class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"></div>
+                <div id="adminOverviewCards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm animate-pulse">
+                        <div class="h-4 bg-slate-200 rounded w-2/3"></div>
+                        <div class="h-8 bg-slate-200 rounded w-1/3 mt-4"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-tasks" class="tab-content hidden h-full">
+                <iframe id="frame-tasks" data-src="/tasks" title="Quản lý Công việc" class="w-full border-0 bg-white rounded-xl" style="height:calc(100vh - 7rem)"></iframe>
+            </div>
+            <div id="tab-documents" class="tab-content hidden h-full">
+                <iframe id="frame-documents" data-src="/documents" title="Tài liệu & Wiki AI" class="w-full border-0 bg-white rounded-xl" style="height:calc(100vh - 7rem)"></iframe>
+            </div>
+            <div id="tab-meetings" class="tab-content hidden h-full">
+                <iframe id="frame-meetings" data-src="/meetings" title="Phòng họp thông minh" class="w-full border-0 bg-white rounded-xl" style="height:calc(100vh - 7rem)"></iframe>
+            </div>
+            <div id="tab-google-workspace" class="tab-content hidden h-full">
+                <iframe id="frame-google-workspace" data-src="/google-workspace" title="Google Lịch & Drive" class="w-full border-0 bg-white rounded-xl" style="height:calc(100vh - 7rem)"></iframe>
             </div>
 
             <!-- 2. TAB LỊCH LÀM VIỆC -->
@@ -379,15 +431,6 @@
             <!-- 4. TAB QUẢN LÝ NHÂN VIÊN -->
             <div id="tab-employees" class="tab-content hidden space-y-6">
                 <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                    <h3 class="font-bold text-lg mb-4">Quản lý phòng ban</h3>
-                    <form id="createDepartmentForm" class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        <input id="departmentName" required placeholder="Tên phòng ban" class="border border-slate-200 rounded-lg px-3 py-2 text-sm">
-                        <input id="departmentDescription" placeholder="Mô tả" class="border border-slate-200 rounded-lg px-3 py-2 text-sm">
-                        <button type="submit" class="bg-indigo-600 text-white rounded-lg px-3 py-2 text-sm">Thêm phòng ban</button>
-                    </form>
-                    <div id="departmentList" class="mt-3 flex flex-wrap gap-2 text-xs"></div>
-                </div>
-                <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
                     <h3 class="font-bold text-lg mb-4">Thêm Nhân Viên Mới</h3>
                     <form id="createEmployeeForm" class="grid grid-cols-1 md:grid-cols-6 gap-3">
                         <input type="text" id="empName" required placeholder="Họ và tên *" class="border border-slate-200 rounded-lg px-3 py-2 text-sm">
@@ -422,7 +465,156 @@
                 </div>
             </div>
 
-           <!-- 5. TAB BÁO CÁO THỐNG KÊ (CÓ BIỂU ĐỒ TRỰC QUAN) -->
+            <!-- 5. TAB QUẢN LÝ PHÒNG BAN -->
+            <div id="tab-departments" class="tab-content hidden space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">Quản lý phòng ban</h2>
+                        <p class="text-sm text-slate-500 mt-1">Thêm, sửa, tìm kiếm và kiểm tra nhân viên thuộc từng phòng ban.</p>
+                    </div>
+
+                    <button type="button" onclick="loadDepartments(true)" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">Làm mới</button>
+                </div>
+                <div id="departmentStatus" role="status" hidden class="rounded-xl border p-4 text-sm"></div>
+                <div class="grid grid-cols-1 xl:grid-cols-[1.15fr_1.85fr] gap-6">
+                    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+                        <h3 id="departmentFormTitle" class="font-bold text-lg mb-4">Thêm phòng ban mới</h3>
+                        <form id="departmentForm" class="space-y-3">
+                            <input type="hidden" id="departmentEditId">
+                            <label class="block text-sm font-medium text-slate-700">Tên phòng ban *
+                                <input id="departmentName" required maxlength="100" class="mt-1 block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                            </label>
+                            <label class="block text-sm font-medium text-slate-700">Mô tả
+                                <textarea id="departmentDescription" maxlength="500" rows="3" class="mt-1 block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
+                            </label>
+                            <div class="flex gap-2">
+                                <button type="submit" id="departmentSubmit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">Thêm phòng ban</button>
+                                <button type="button" id="departmentCancel" onclick="resetDepartmentForm()" hidden class="border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm">Hủy</button>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                            <h3 class="font-bold text-lg">Danh sách phòng ban</h3>
+                            <input id="departmentSearch" type="search" oninput="filterDepartments()" placeholder="Tìm kiếm phòng ban..." class="w-full sm:w-72 border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                        </div>
+                        <div class="table-scroll">
+                            <table class="w-full text-left text-sm">
+                                <thead class="bg-slate-50 border-b text-slate-700">
+                                    <tr>
+                                        <th class="p-3">Tên phòng ban</th>
+                                        <th class="p-3">Mô tả</th>
+                                        <th class="p-3">Nhân viên</th>
+                                        <th class="p-3">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="departmentTableBody" class="divide-y">
+                                    <tr><td colspan="4" class="p-5 text-center text-slate-500">Đang tải...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div id="departmentEmployeesPanel" hidden class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+                    <div class="flex items-center justify-between gap-3 mb-4">
+                        <div>
+                            <h3 id="departmentEmployeesTitle" class="font-bold text-lg">Nhân viên phòng ban</h3>
+                            <p id="departmentEmployeesCount" class="text-xs text-slate-500 mt-1"></p>
+                        </div>
+                        <button type="button" onclick="closeDepartmentEmployees()" class="text-sm text-slate-600 hover:text-slate-900">Đóng</button>
+                    </div>
+                    <div class="table-scroll">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 border-b">
+                                <tr><th class="p-3">Họ tên</th><th class="p-3">Email</th><th class="p-3">Chức vụ</th><th class="p-3">Trạng thái</th></tr>
+                            </thead>
+                            <tbody id="departmentEmployeesBody" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-audit" class="tab-content hidden space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">Nhật ký hoạt động</h2>
+                        <p class="text-sm text-slate-500 mt-1">Lịch sử thao tác được ghi trong collection audit_logs.</p>
+                    </div>
+                    <button type="button" onclick="loadAuditPage()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">Làm mới</button>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+                        <input id="auditSearch" type="search" placeholder="Tìm tên hoặc email người dùng..." class="border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                        <input id="auditDateFrom" type="date" class="border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                        <input id="auditDateTo" type="date" class="border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                        <select id="auditAction" class="border border-slate-200 rounded-lg px-3 py-2 text-sm"><option value="">Tất cả hành động</option></select>
+                    </div>
+                    <div class="flex gap-2 mt-3">
+                        <button type="button" onclick="applyAuditFilters()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold">Áp dụng bộ lọc</button>
+                        <button type="button" onclick="resetAuditFilters()" class="border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm">Xóa bộ lọc</button>
+                    </div>
+                </div>
+                <div id="auditPageError" hidden class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"></div>
+                <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+                    <div class="table-scroll">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 border-b text-slate-700">
+                                <tr><th class="p-3">Thời gian</th><th class="p-3">Người thực hiện</th><th class="p-3">Hành động</th><th class="p-3">Đối tượng</th><th class="p-3">Kết quả</th><th class="p-3">Chi tiết</th></tr>
+                            </thead>
+                            <tbody id="auditTableBody" class="divide-y"><tr><td colspan="6" class="p-5 text-center text-slate-500">Đang tải...</td></tr></tbody>
+                        </table>
+                    </div>
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-4">
+                        <span id="auditPageSummary" class="text-xs text-slate-500"></span>
+                        <div class="flex gap-2">
+                            <button type="button" id="auditPrev" onclick="changeAuditPage(-1)" class="border border-slate-300 px-3 py-2 rounded-lg text-sm">Trang trước</button>
+                            <span id="auditPageNumber" class="px-3 py-2 text-sm text-slate-600">Trang 1</span>
+                            <button type="button" id="auditNext" onclick="changeAuditPage(1)" class="border border-slate-300 px-3 py-2 rounded-lg text-sm">Trang sau</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <dialog id="auditDetailDialog" class="rounded-2xl border border-slate-200 p-0 w-[min(92vw,42rem)]">
+                <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+                    <h3 class="font-bold text-lg">Chi tiết hoạt động</h3>
+                    <button type="button" onclick="document.getElementById('auditDetailDialog').close()" class="text-slate-500 hover:text-slate-900">Đóng</button>
+                </div>
+                <div id="auditDetailContent" class="p-5 text-sm space-y-3"></div>
+            </dialog>
+
+            <div id="tab-storage" class="tab-content hidden space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">Kho lưu trữ & Tích hợp</h2>
+                        <p class="text-sm text-slate-500 mt-1">Trạng thái Google Drive, kho tài liệu, Gemini AI và SMTP theo cấu hình thực tế.</p>
+                    </div>
+                    <button type="button" onclick="checkStorageConnections()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">Kiểm tra kết nối</button>
+                </div>
+                <div id="storageError" hidden class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"></div>
+                <div id="storageCards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm animate-pulse"><div class="h-4 bg-slate-200 rounded w-2/3"></div><div class="h-8 bg-slate-200 rounded w-1/3 mt-4"></div></div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+                        <h3 class="font-bold text-lg mb-3">Google Drive & Kho tài liệu</h3>
+                        <p id="storageGoogleDetail" class="text-sm text-slate-600">Đang tải...</p>
+                        <p id="storageLibraryDetail" class="text-sm text-slate-600 mt-2">Đang tải...</p>
+                        <div class="flex flex-wrap gap-2 mt-4">
+                            <a href="/google-workspace" onclick="navigateModule('google-workspace'); return false;" class="border border-indigo-300 text-indigo-700 px-4 py-2 rounded-lg text-sm font-semibold">Mở Google Workspace</a>
+                            <button type="button" id="storageActivate" onclick="activateStorageLibrary()" disabled class="bg-indigo-600 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-semibold">Kích hoạt / Đồng bộ kho</button>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+                        <h3 class="font-bold text-lg mb-3">Gemini AI & SMTP</h3>
+                        <p id="storageGeminiDetail" class="text-sm text-slate-600">Đang tải...</p>
+                        <p id="storageSmtpDetail" class="text-sm text-slate-600 mt-2">Đang tải...</p>
+                        <p class="text-xs text-slate-500 mt-3">API Key và mật khẩu SMTP không được hiển thị. “Kiểm tra kết nối” sẽ thử phản hồi Gemini và kết nối SMTP thực tế.</p>
+                    </div>
+                </div>
+            </div>
+
+           <!-- 6. TAB BÁO CÁO THỐNG KÊ (CÓ BIỂU ĐỒ TRỰC QUAN) -->
          <div id="tab-reports" class="tab-content hidden space-y-6">
              <p id="reportsStatus" role="status" class="hidden rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"></p>
              <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="reportKpiCards"></div>
@@ -531,6 +723,13 @@
                             <label for="cfgTwoStep" class="text-sm" data-i18n="two_step_label">Bật trình ký duyệt hai cấp</label>
                         </div>
                         <div id="permissionMatrix" class="table-scroll"></div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
+                            <input id="permissionUserSearch" type="search" oninput="filterUserPermissions()" placeholder="Tìm nhân viên theo tên/email..." class="border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                            <select id="permissionDepartmentFilter" onchange="filterUserPermissions()" class="border border-slate-200 rounded-lg px-3 py-2 text-sm"><option value="">Tất cả phòng ban</option></select>
+                            <select id="permissionRoleFilter" onchange="filterUserPermissions()" class="border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                                <option value="">Tất cả vai trò</option><option value="manager">Quản lý</option><option value="employee">Nhân viên</option>
+                            </select>
+                        </div>
                         <div id="userPermissions" class="table-scroll"></div>
                         <button type="button" onclick="loadAuditLogs()" class="text-sm text-indigo-700 hover:underline">Xem nhật ký thao tác</button>
                         <div id="auditLogList" class="max-h-48 overflow-y-auto text-xs space-y-1"></div>
@@ -539,6 +738,9 @@
                         <div class="pt-3">
                             <button id="saveSystemSettings" onclick="saveSettings()" disabled class="w-full bg-indigo-600 text-white px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-indigo-700 transition disabled:opacity-50" data-i18n="btn_save_cfg">
                                 Lưu toàn bộ cài đặt
+                            </button>
+                            <button type="button" onclick="exportPermissionBackup()" class="mt-2 w-full border border-indigo-300 text-indigo-700 px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-indigo-50">
+                                Xuất JSON sao lưu cấu hình & phân quyền
                             </button>
                         </div>
                     </div>
@@ -580,6 +782,74 @@
         if (window.lucide) { lucide.createIcons(); }
         loadCurrentUser();
 
+        let adminOverviewTimer;
+
+        function statusCard(title, value, detail, tone, icon) {
+            const tones = {
+                indigo: "bg-indigo-50 text-indigo-600",
+                emerald: "bg-emerald-50 text-emerald-600",
+                amber: "bg-amber-50 text-amber-600",
+                rose: "bg-rose-50 text-rose-600",
+                slate: "bg-slate-100 text-slate-600",
+            };
+            return `
+                <article class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-medium text-slate-500">${title}</p>
+                            <p class="text-3xl font-bold text-slate-800 mt-2">${value}</p>
+                        </div>
+                        <span class="w-10 h-10 rounded-xl flex items-center justify-center ${tones[tone] || tones.slate}">
+                            <i data-lucide="${icon}" class="w-5 h-5"></i>
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-3 leading-relaxed">${detail}</p>
+                </article>`;
+        }
+
+        async function loadAdminOverview(force = false) {
+            const cards = document.getElementById("adminOverviewCards");
+            const errorBox = document.getElementById("adminOverviewError");
+            const updated = document.getElementById("adminOverviewUpdated");
+            if (!cards || !errorBox || !updated) return;
+            if (force) {
+                cards.innerHTML = '<div class="col-span-full text-sm text-slate-500">Đang cập nhật dữ liệu…</div>';
+            }
+            try {
+                const response = await fetch(`/api/auth/admin/system-overview?probe_integrations=${force}`, {
+                    headers: getAuthHeaders(),
+                    cache: "no-store",
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.detail || "Không tải được tổng quan hệ thống.");
+                const account = data.accounts;
+                const presence = data.presence;
+                const mongoConnected = data.mongodb.status === "connected";
+                const driveConnected = data.google_drive.status === "connected";
+                const geminiActive = data.gemini.status === "active";
+                const smtpActive = data.smtp.status === "active";
+                cards.innerHTML =
+                    statusCard("Tổng số tài khoản", account.total, `${account.active} đang hoạt động · ${account.locked} bị khóa`, "indigo", "users") +
+                    statusCard("Đang online", presence.online, `${presence.offline} tài khoản offline theo auth_sessions`, "emerald", "radio") +
+                    statusCard("Tài khoản bị khóa", account.locked, `${account.active} tài khoản đang hoạt động`, "rose", "lock-keyhole") +
+                    statusCard("Tổng số phòng ban", data.departments, "Số phòng ban hiện có trong MongoDB", "amber", "building-2") +
+                    statusCard("MongoDB", mongoConnected ? "Đã kết nối" : "Lỗi", data.mongodb.message, mongoConnected ? "emerald" : "rose", "database") +
+                    statusCard("Google Drive", driveConnected ? "Đã kết nối" : "Chưa kết nối", `${data.google_drive.connected_accounts} tài khoản Google có kết nối`, driveConnected ? "emerald" : "slate", "cloud") +
+                    statusCard("Gemini AI", geminiActive ? "Hoạt động" : data.gemini.status === "error" ? "Lỗi" : "Chưa cấu hình", data.gemini.message, geminiActive ? "emerald" : data.gemini.status === "error" ? "rose" : "slate", "sparkles") +
+                    statusCard("SMTP", smtpActive ? "Hoạt động" : data.smtp.status === "error" ? "Lỗi" : "Chưa cấu hình", data.smtp.message, smtpActive ? "emerald" : data.smtp.status === "error" ? "rose" : "slate", "mail");
+                errorBox.hidden = true;
+                updated.textContent = `Cập nhật ${new Date(data.updated_at).toLocaleString("vi-VN")}`;
+                if (window.lucide) lucide.createIcons();
+                if (!adminOverviewTimer) {
+                    adminOverviewTimer = setInterval(() => loadAdminOverview(false), 30000);
+                }
+            } catch (error) {
+                errorBox.textContent = error.message || "Không thể tải tổng quan hệ thống.";
+                errorBox.hidden = false;
+                updated.textContent = "Cập nhật thất bại";
+            }
+        }
+
         function switchTab(tabName, selectedButton) {
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             const tabEl = document.getElementById('tab-' + tabName);
@@ -593,7 +863,86 @@
                 selectedButton.classList.add('bg-indigo-600', 'text-white');
                 selectedButton.classList.remove('hover:bg-slate-800');
             }
+
+            const aiDrawer = document.getElementById('ai-drawer');
+            const aiNav = document.getElementById('ai-nav');
+            if (aiDrawer) aiDrawer.classList.add('hidden');
+            if (aiNav) {
+                aiNav.classList.remove('bg-indigo-600', 'text-white');
+                aiNav.classList.add('hover:bg-slate-800');
+            }
         }
+
+        function openEmbedded(moduleName, selectedButton) {
+            const tabName = moduleName === "google-workspace" ? "google-workspace" : moduleName;
+            switchTab(tabName, selectedButton);
+            const frame = document.getElementById("frame-" + moduleName);
+            if (!frame) return;
+            let currentPath = "";
+            try {
+                currentPath = frame.contentWindow.location.pathname;
+            } catch (error) {
+                currentPath = "";
+            }
+            if (!frame.hasAttribute("src") || currentPath === "/dashboard" || currentPath === "/login") {
+                frame.src = frame.dataset.src;
+            }
+        }
+
+        function navigateModule(moduleName) {
+            const button = document.querySelector(`[data-embedded="${moduleName}"]`);
+            openEmbedded(moduleName, button);
+        }
+
+        function prepareEmbeddedFrame(frame) {
+            try {
+                const path = frame.contentWindow.location.pathname;
+                const doc = frame.contentDocument;
+                const style = doc.createElement("style");
+                style.dataset.nexusEmbedded = "true";
+                style.textContent =
+                    path === "/tasks" ? ".navbar-custom{display:none!important}" :
+                    path === "/documents" ? ".documents-sidebar{display:none!important}.documents-app{width:100%!important}" :
+                    path === "/meetings" ? "body>header{display:none!important}" :
+                    path === "/google-workspace" ? "body>header{display:none!important}" : "";
+                doc.head.append(style);
+                doc.addEventListener("click", event => {
+                    const link = event.target.closest("a[href]");
+                    if (!link || link.target === "_blank") return;
+                    const url = new URL(link.href, frame.contentWindow.location.href);
+                    const moduleMap = {
+                        "/dashboard": "dashboard", "/tasks": "tasks", "/documents": "documents",
+                        "/meetings": "meetings", "/google-workspace": "google-workspace"
+                    };
+                    const moduleName = moduleMap[url.pathname];
+                    event.preventDefault();
+                    if (!moduleName) {
+                        if (url.origin !== frame.contentWindow.location.origin) {
+                            window.top.location.assign(url.href);
+                        } else {
+                            frame.contentWindow.location.assign(url.href);
+                        }
+                        return;
+                    }
+                    if (moduleName === "dashboard") {
+                        switchTab("dashboard", document.getElementById("dashboard-nav"));
+                    } else {
+                        navigateModule(moduleName);
+                    }
+                });
+                if (path === "/login") window.location.replace("/login");
+                if (path === "/dashboard") {
+                    switchTab("dashboard", document.getElementById("dashboard-nav"));
+                }
+            } catch (error) {
+                console.error("Không thể đồng bộ giao diện nhúng:", error);
+            }
+        }
+
+        ["tasks", "documents", "meetings", "google-workspace"].forEach(moduleName => {
+            const frame = document.getElementById("frame-" + moduleName);
+            if (frame) frame.addEventListener("load", () => prepareEmbeddedFrame(frame));
+        });
 
         async function loadCurrentUser() {
             const token = localStorage.getItem('access_token');
@@ -614,6 +963,16 @@
 
                 const user = await response.json();
                 configureDashboard(user);
+                const requestedModule = new URLSearchParams(window.location.search).get("module");
+                const allowedModules = {
+                    tasks: canAccess("tasks"),
+                    documents: canAccess("documents"),
+                    meetings: canAccess("meetings"),
+                    "google-workspace": true
+                };
+                if (requestedModule && allowedModules[requestedModule]) {
+                    navigateModule(requestedModule);
+                }
                 const displayName = user.full_name || 'Người dùng';
                 document.getElementById('profile-name').textContent = displayName;
                 document.getElementById('profile-position').textContent = [user.position, user.company].filter(Boolean).join(' · ') || 'Thành viên';
@@ -633,13 +992,25 @@
         function toggleAI() {
             if (!canAccess("assistant") || !canAccess("documents")) return;
             const drawer = document.getElementById('ai-drawer');
+            const aiNav = document.getElementById('ai-nav');
             drawer.classList.toggle('hidden');
+            const isOpen = !drawer.classList.contains('hidden');
+            if (aiNav) {
+                aiNav.classList.toggle('bg-indigo-600', isOpen);
+                aiNav.classList.toggle('text-white', isOpen);
+                aiNav.classList.toggle('hover:bg-slate-800', !isOpen);
+            }
         }
 
         function askAI(promptText) {
             if (!canAccess("assistant") || !canAccess("documents")) return;
             const drawer = document.getElementById('ai-drawer');
             drawer.classList.remove('hidden');
+            const aiNav = document.getElementById('ai-nav');
+            if (aiNav) {
+                aiNav.classList.add('bg-indigo-600', 'text-white');
+                aiNav.classList.remove('hover:bg-slate-800');
+            }
             document.getElementById('ai-input').value = promptText;
             sendMessage();
         }
@@ -692,6 +1063,10 @@
                         if (index) sources.append(' · ');
                         const link = document.createElement('a');
                         link.href = '/documents';
+                        link.onclick = () => {
+                            navigateModule("documents");
+                            return false;
+                        };
                         link.className = 'text-indigo-700 hover:underline';
                         link.textContent = source.title || `Tài liệu ${source.document_id}`;
                         sources.appendChild(link);

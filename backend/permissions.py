@@ -2,7 +2,7 @@ from backend.database import settings_collection
 
 MODULES = (
     "employees", "documents", "tasks", "meetings", "approvals",
-    "document_archive", "assistant", "reports",
+    "document_archive", "assistant", "reports", "schedules",
 )
 ACTIONS = ("view", "add", "edit", "delete")
 
@@ -53,8 +53,6 @@ def effective_permissions(user: dict | None) -> dict[str, list[str]]:
     if not user:
         return {}
     role = user.get("role", "employee")
-    if role == "manager":
-        return {module: list(ACTIONS) for module in MODULES}
     if role == "admin":
         return {}
 
@@ -68,6 +66,8 @@ def effective_permissions(user: dict | None) -> dict[str, list[str]]:
     role_permissions_config = system_config().get("permissions", {})
     if isinstance(role_permissions_config, dict) and role in role_permissions_config:
         return _normalize_permissions(role_permissions_config[role])
+    if role == "manager":
+        return {module: list(ACTIONS) for module in MODULES}
     return {
         module: list(actions)
         for module, actions in DEFAULT_PERMISSIONS.get(role, {}).items()
@@ -82,12 +82,8 @@ def modules_for(role: str, user: dict | None = None) -> list[str]:
 
 
 def has_permission(user: dict, module: str, action: str) -> bool:
-    if module == "schedules":
-        return action in ACTIONS
     if action not in ACTIONS or module not in MODULES:
         return False
-    if user.get("role") == "manager":
-        return True
     if user.get("role") == "admin":
         return False
     return action in effective_permissions(user).get(module, [])

@@ -21,5 +21,6 @@ def record_audit(
         "entity_id": entity_id,
         "changes": changes or {},
         "detail": detail,
+        "result": "success",
         "created_at": datetime.now(timezone.utc),
     })

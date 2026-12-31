@@ -350,8 +350,12 @@
                         <label class="text-sm">Tiêu đề
                             <input name="title" required minlength="2" maxlength="200" class="block w-full border border-slate-300 rounded-lg px-3 py-2">
                         </label>
-                        <label class="text-sm">Người duyệt
+                        <label class="text-sm">Người duyệt cấp 1
                             <select id="approvalApprover" name="approver_id" required class="block w-full border border-slate-300 rounded-lg px-3 py-2"></select>
+                        </label>
+                        <label class="text-sm">Người duyệt cấp 2
+                            <select id="approvalApprover2" name="approver_id_2" class="block w-full border border-slate-300 rounded-lg px-3 py-2"></select>
+                            <span class="text-xs text-slate-500">Bắt buộc khi hệ thống bật duyệt hai cấp.</span>
                         </label>
                         <label class="text-sm">Loại phiếu
                             <select name="request_type" class="block w-full border border-slate-300 rounded-lg px-3 py-2">

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.database import approvals_collection, users_collection
-from backend.routers.auth import get_current_user, require_module
+from backend.routers.auth import get_current_user, require_action, require_module
 from backend.permissions import system_config
 from backend.audit import record_audit
 
@@ -47,7 +47,7 @@ def list_approvals(
     search: Optional[str] = None,
     page: int = 1,
     limit: int = 100,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_action("approvals", "view")),
 ):
     query: dict = {}
     if current_user.get("role") == "employee":
@@ -85,6 +85,7 @@ def list_approvals(
             "approver_id": a["approver_id"],
             "approver_name": a["approver_name"],
             "approver_ids": a.get("approver_ids", [a["approver_id"]]),
+            "approver_names": a.get("approver_names", [a["approver_name"]]),
             "approval_stage": a.get("approval_stage", 1),
             "status": a["status"],
             "history": a.get("history", []),
@@ -95,7 +96,7 @@ def list_approvals(
 
 
 @router.post("/")
-def submit_approval(payload: ApprovalCreate, current_user: dict = Depends(get_current_user)):
+def submit_approval(payload: ApprovalCreate, current_user: dict = Depends(require_action("approvals", "add"))):
     ids = list(dict.fromkeys(payload.approver_ids or ([payload.approver_id] if payload.approver_id else [])))
     if not ids:
         raise HTTPException(status_code=422, detail="Vui lòng chọn người phê duyệt.")
@@ -150,7 +151,7 @@ def submit_approval(payload: ApprovalCreate, current_user: dict = Depends(get_cu
 def decide_approval(
     approval_id: str,
     payload: ApprovalDecision,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_action("approvals", "edit")),
 ):
     if not ObjectId.is_valid(approval_id):
         raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ trình ký.")

@@ -115,8 +115,10 @@ async def enforce_api_permissions(request: Request, call_next):
         module = "assistant"
     elif path.startswith("/api/v1/schedules"):
         module = "schedules"
-    elif path.startswith("/api/v1/tasks") or path.startswith("/api/tasks") or path.startswith("/api/v1/approvals"):
+    elif path.startswith("/api/v1/tasks") or path.startswith("/api/tasks"):
         module = "tasks"
+    elif path.startswith("/api/v1/approvals"):
+        module = "approvals"
     elif path.startswith("/api/v1/meetings") or path.startswith("/api/meetings"):
         module = "meetings"
     elif "/documents/storage" in path:
@@ -138,9 +140,14 @@ async def enforce_api_permissions(request: Request, call_next):
             except (jwt.InvalidTokenError, TypeError, ValueError):
                 user = None
             action = {"GET": "view", "POST": "add", "PUT": "edit", "PATCH": "edit", "DELETE": "delete"}.get(request.method)
+            if path.endswith("/approvals/approvers") and request.method == "GET":
+                action = "add"
+            if "/approvals/" in path and path.endswith("/decide") and request.method == "POST":
+                action = "edit"
             if user is not None and user.get("role") == "admin":
                 if (
                     module == "employees"
+                    or module == "approvals"
                     or path.startswith("/api/v1/settings")
                     or path == "/api/v1/documents/storage"
                     or action in {"edit", "delete"}

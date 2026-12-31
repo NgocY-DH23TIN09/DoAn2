@@ -1,7 +1,7 @@
 from backend.database import settings_collection
 
 MODULES = (
-    "employees", "documents", "tasks", "meetings",
+    "employees", "documents", "tasks", "meetings", "approvals",
     "document_archive", "assistant", "reports",
 )
 ACTIONS = ("view", "add", "edit", "delete")
@@ -10,7 +10,7 @@ FULL_ACCESS = {module: list(ACTIONS) for module in MODULES}
 DEFAULT_PERMISSIONS = {
     "admin": {},
     "manager": FULL_ACCESS,
-    "employee": {},
+    "employee": {"approvals": ["view", "add", "edit"]},
 }
 LEGACY_DEFAULT_PERMISSIONS = {
     "employee": {

@@ -282,22 +282,41 @@ async function loadApprovals() {
     if (!canAccess("approvals")) return;
     const list = document.getElementById("approvalList");
     const select = document.getElementById("approvalApprover");
+    const select2 = document.getElementById("approvalApprover2");
+    const form = document.getElementById("createApprovalForm");
+    form.hidden = !canPerform("approvals", "add");
     try {
-        const [items, approvers] = await Promise.all(
-            ["/api/v1/approvals/", "/api/v1/approvals/approvers"].map(async url =>
-                requireSuccessfulResponse(await fetch(url, { headers: getAuthHeaders() }), "Không tải được hồ sơ trình ký."))
-        );
+        const approversResponse = await fetch("/api/v1/approvals/approvers", { headers: getAuthHeaders() });
+        const approvers = await requireSuccessfulResponse(approversResponse, "Không tải được danh sách người duyệt.");
         const selected = select.value;
-        select.replaceChildren(new Option("Chọn người duyệt", ""), ...approvers.map(person => new Option(person.name, person.id)));
+        const selected2 = select2.value;
+        const options = approvers.map(person => new Option(person.name, person.id));
+        select.replaceChildren(new Option("Chọn người duyệt cấp 1", ""), ...options.map(option => option.cloneNode(true)));
+        select2.replaceChildren(new Option("Không chọn cấp 2", ""), ...options.map(option => option.cloneNode(true)));
         if (approvers.some(person => person.id === selected)) select.value = selected;
+        if (approvers.some(person => person.id === selected2)) select2.value = selected2;
+        let items = [];
+        try {
+            const itemsResponse = await fetch("/api/v1/approvals/", { headers: getAuthHeaders() });
+            items = await requireSuccessfulResponse(itemsResponse, "Không tải được hồ sơ trình ký.");
+        } catch (error) {
+            list.textContent = error.message || "Không thể tải phiếu trình ký.";
+            return;
+        }
         const labels = { pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Từ chối" };
         list.innerHTML = items.map(item => {
-            const mayDecide = item.status === "pending" && (dashboardUser.role === "admin" || item.approver_id === dashboardUser.id);
+            const stage = item.approval_stage || 1;
+            const currentApproverId = item.approver_ids?.[stage - 1] || item.approver_id;
+            const mayDecide = item.status === "pending"
+                && canPerform("approvals", "edit")
+                && (dashboardUser.role === "admin" || currentApproverId === dashboardUser.id);
+            const approverNames = item.approver_names?.length ? item.approver_names : [item.approver_name];
             return `<article class="rounded-lg border border-slate-200 p-3">
                 <div class="flex flex-wrap justify-between gap-2 text-sm font-semibold">
                     <h4>${escapeHtml(item.title)}</h4><span>${escapeHtml(labels[item.status] || item.status)}</span>
                 </div>
-                <p class="text-xs text-slate-500 break-all">${escapeHtml(item.code)} · ${escapeHtml(item.requester_name)} → ${escapeHtml(item.approver_name)}</p>
+                <p class="text-xs text-slate-500 break-all">${escapeHtml(item.code)} · ${escapeHtml(item.requester_name)} → ${escapeHtml(approverNames.join(" → "))}</p>
+                ${item.approver_ids?.length > 1 ? `<p class="text-xs text-indigo-700 mt-1">Cấp ký hiện tại: ${stage}/${item.approver_ids.length}</p>` : ""}
                 <p class="text-sm whitespace-pre-wrap break-words mt-2">${escapeHtml(item.content)}</p>
                 ${mayDecide ? `<div class="mt-2 flex gap-2">
                     <button type="button" class="rounded bg-emerald-700 px-3 py-1 text-white disabled:opacity-50" data-decision="${item.id}" onclick="decideApproval('${item.id}', 'approved')">Duyệt phiếu</button>
@@ -320,6 +339,9 @@ document.getElementById("createApprovalForm").addEventListener("submit", async e
     status.textContent = "Đang gửi phiếu…";
     try {
         const data = Object.fromEntries(new FormData(form));
+        const approverIds = [data.approver_id, data.approver_id_2].filter(Boolean);
+        delete data.approver_id_2;
+        data.approver_ids = approverIds;
         const response = await fetch("/api/v1/approvals/", {
             method: "POST", headers: getAuthHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify(data)
@@ -858,7 +880,8 @@ async function loadUserPermissions() {
     const users = await requireSuccessfulResponse(response, "Không tải được danh sách phân quyền.");
     const modules = {
         employees: "Nhân sự", documents: "Văn bản", tasks: "Công việc", meetings: "Cuộc họp",
-        document_archive: "Lưu trữ tài liệu", assistant: "Trợ lý AI", reports: "Báo cáo thống kê"
+        approvals: "Trình ký & Phê duyệt", document_archive: "Lưu trữ tài liệu",
+        assistant: "Trợ lý AI", reports: "Báo cáo thống kê"
     };
     const actions = ["view", "add", "edit", "delete"];
     container.innerHTML = users.map(user => {
@@ -895,7 +918,8 @@ async function saveUserPermissions(userId) {
 function renderPermissionMatrix(permissions) {
     const labels = {
         employees: "Nhân sự", documents: "Văn bản", tasks: "Công việc", meetings: "Cuộc họp",
-        document_archive: "Lưu trữ tài liệu", assistant: "Trợ lý AI", reports: "Báo cáo thống kê"
+        approvals: "Trình ký & Phê duyệt", document_archive: "Lưu trữ tài liệu",
+        assistant: "Trợ lý AI", reports: "Báo cáo thống kê"
     };
     document.getElementById("permissionMatrix").innerHTML = `
         <table class="w-full text-sm">

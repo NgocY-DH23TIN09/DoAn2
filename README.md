@@ -1,6 +1,14 @@
 # Văn phòng số
 
 Ứng dụng quản lý văn bản, công việc và biên bản họp; tích hợp tóm tắt và hỏi đáp tài liệu bằng Gemini.
+# Sinh viên thực hiện
+ -Võ Thị Ngọc Ý - 237258
+ -Lớp: DH23TIN09
+ 
+## DEMO
+  - Link demo: https://doan2s.onrender.com
+  - Tài khoản Quản trị viên:admin/Admin@1234567
+  - Tài khoản quản lý: manager/ Manager@123
 
 ## Yêu cầu
 
@@ -176,7 +184,4 @@ Thực hiện trong `/documents` sau khi đăng nhập bằng tài khoản đư�
 - `ai_assistant/`: trích xuất nội dung, tóm tắt và lưu lịch sử AI.
 - `frontend/`: giao diện HTML/CSS/JavaScript.
 - `tests/`: kiểm thử API và trợ lý AI.
-  ## DEMO
-  - Link demo: https://doan2s.onrender.com
-  - Tài khoản Quản trị viên:admin/Admin@1234567
-  - Tài khoản quản lý: manager/ Manager@123
+ 

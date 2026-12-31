@@ -902,7 +902,11 @@ async function loadUserPermissions() {
 }
 
 async function saveUserPermissions(userId) {
-    const permissions = {};
+    const modules = [
+        "employees", "documents", "tasks", "meetings", "approvals",
+        "document_archive", "assistant", "reports"
+    ];
+    const permissions = Object.fromEntries(modules.map(module => [module, []]));
     for (const input of document.querySelectorAll(`[data-user="${userId}"][data-action]:checked`)) {
         permissions[input.dataset.module] ||= [];
         permissions[input.dataset.module].push(input.dataset.action);

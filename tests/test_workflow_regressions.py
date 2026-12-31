@@ -82,6 +82,88 @@ def test_module_permissions_and_role_ceiling(client):
         settings_collection.delete_one({"_id": "global_config"})
 
 
+def test_employee_legacy_override_gets_default_approval_actions(client):
+    user, headers = account("employee", permissions={
+        "documents": ["view"],
+        "tasks": ["view", "edit"],
+    })
+    profile = client.get("/api/auth/me", headers=headers)
+    assert profile.is_success
+    assert "approvals" in profile.json()["permissions"]
+    assert profile.json()["permission_actions"]["approvals"] == ["view", "add", "edit"]
+
+    users_collection.update_one(
+        {"_id": user["_id"]},
+        {"$set": {"permissions": {
+            "documents": ["view"],
+            "tasks": ["view", "edit"],
+            "approvals": [],
+        }}},
+    )
+    revoked = client.get("/api/auth/me", headers=headers)
+    assert revoked.is_success
+    assert "approvals" not in revoked.json()["permissions"]
+    assert revoked.json()["permission_actions"].get("approvals", []) == []
+
+
+def test_approval_process_question_requires_exact_phrases():
+    terms = {"quy", "trinh", "ky", "phe", "duyet"}
+    wrong = {
+        "_id": ObjectId(),
+        "title": "XAY DUNG GIAO DIEN",
+        "content": "Trình bày kỹ thuật duyệt giao diện và xây dựng hệ thống.",
+    }
+    assert assistant._relevant_source(
+        wrong,
+        terms,
+        False,
+        approval_process_question=True,
+    ) is None
+
+    correct = {
+        "_id": ObjectId(),
+        "title": "Quy trình trình ký và phê duyệt",
+        "content": "Quy trình trình ký và phê duyệt gồm tạo phiếu, chọn người duyệt, ký cấp một và ký cấp hai.",
+    }
+    source = assistant._relevant_source(
+        correct,
+        terms,
+        False,
+        approval_process_question=True,
+    )
+    assert source is not None
+    assert source[1]["title"] == correct["title"]
+
+
+def test_approval_process_question_finds_old_targeted_source(client, monkeypatch):
+    monkeypatch.setattr(assistant, "SEARCH_DOCUMENT_LIMIT", 1)
+    _, headers = account("manager")
+    old_id = ObjectId()
+    old = {
+        "_id": old_id,
+        "doc_number": "OLD-APPROVAL-PROCESS",
+        "title": "Quy trình trình ký và phê duyệt - hồ sơ cũ",
+        "content": "Quy trình trình ký và phê duyệt gồm tạo phiếu, chọn người duyệt và ký từng cấp.",
+        "created_at": datetime.now(timezone.utc) - timedelta(days=30),
+    }
+    documents_collection.insert_one(old)
+    for index in range(2):
+        documents_collection.insert_one({
+            "title": f"Tài liệu mới {index}",
+            "doc_number": f"NEW-{index}",
+            "content": "Nội dung thiết kế giao diện và xây dựng hệ thống.",
+            "created_at": datetime.now(timezone.utc) - timedelta(days=index),
+        })
+
+    result = client.post(
+        "/api/v1/assistant/ask",
+        headers=headers,
+        json={"question": "Quy trình trình ký và phê duyệt hiện tại như thế nào?"},
+    )
+    assert result.is_success
+    assert result.json()["sources"][0]["document_id"] == str(old_id)
+
+
 def test_manager_and_admin_can_edit_delete_all_accounts(client):
     _, manager = account("manager")
     employee, _ = account("employee")

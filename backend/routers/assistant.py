@@ -27,6 +27,11 @@ logger = logging.getLogger(__name__)
 SEARCH_DOCUMENT_LIMIT = 500
 QUESTION_WORDS = {"ai", "gi", "nao", "la", "cua", "cho", "hay", "ve", "co", "the", "da", "va", "nhu"}
 SIGNATURE_LINE = re.compile(r"\b(?:nguoi ky|da ky|ky ten|chu ky|ky boi|ky thay)\b")
+APPROVAL_PROCESS_PHRASES = ("trinh ky", "phe duyet")
+APPROVAL_PROCESS_REGEXES = (
+    r"(?:trình\s*ký|trinh\s*ky)",
+    r"(?:phê\s*duyệt|phe\s*duyet)",
+)
 
 
 class SummarizeRequest(BaseModel):
@@ -55,12 +60,22 @@ def _search_words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", "".join(char for char in folded if not unicodedata.combining(char)))
 
 
-def _relevant_source(doc: dict, terms: set[str], signature_question: bool):
+def _relevant_source(
+    doc: dict,
+    terms: set[str],
+    signature_question: bool,
+    approval_process_question: bool = False,
+):
     text = _document_text(doc) or (doc.get("ai_summary") or "").strip()
     if not text:
         return None
     title = doc.get("title", "")
     title_score = len(terms.intersection(_search_words(title)))
+    normalized_title_and_text = " ".join(_search_words(f"{title}\n{text}"))
+    if approval_process_question and not all(
+        phrase in normalized_title_and_text for phrase in APPROVAL_PROCESS_PHRASES
+    ):
+        return None
     best_score = 0
     best_snippet = ""
     required_hits = (len(terms) + 1) // 2
@@ -258,6 +273,11 @@ def api_ask_documents(
 
     question_words = _search_words(question)
     keywords = set(question_words) - QUESTION_WORDS or set(question_words)
+    normalized_question = " ".join(question_words)
+    approval_process_question = (
+        "trinh ky" in normalized_question
+        and "phe duyet" in normalized_question
+    )
     signature_question = "ky" in keywords and bool({"ai", "nguoi", "chu"}.intersection(question_words))
     ranked = []
     searched_count = 0
@@ -265,14 +285,49 @@ def api_ask_documents(
     documents = documents_collection.find(query, {"content": 1, "ai_summary": 1, "title": 1}).sort(
         [("created_at", -1), ("_id", -1)]
     ).limit(SEARCH_DOCUMENT_LIMIT + 1)
-    for index, doc in enumerate(documents):
+    targeted_documents = []
+    if approval_process_question and req.document_ids is None:
+        targeted_query = {
+            "$or": [
+                {"title": {"$regex": APPROVAL_PROCESS_REGEXES[0], "$options": "i"}},
+                {"title": {"$regex": APPROVAL_PROCESS_REGEXES[1], "$options": "i"}},
+                {"content": {"$regex": APPROVAL_PROCESS_REGEXES[0], "$options": "i"}},
+                {"content": {"$regex": APPROVAL_PROCESS_REGEXES[1], "$options": "i"}},
+                {"ai_summary": {"$regex": APPROVAL_PROCESS_REGEXES[0], "$options": "i"}},
+                {"ai_summary": {"$regex": APPROVAL_PROCESS_REGEXES[1], "$options": "i"}},
+            ]
+        }
+        targeted_documents = list(documents_collection.find(
+            targeted_query,
+            {"content": 1, "ai_summary": 1, "title": 1},
+        ).sort([("created_at", -1), ("_id", -1)]))
+    seen_document_ids = set()
+
+    def rank_document(doc: dict) -> bool:
+        document_id = str(doc["_id"])
+        if document_id in seen_document_ids:
+            return False
+        seen_document_ids.add(document_id)
+        source = _relevant_source(
+            doc,
+            keywords,
+            signature_question,
+            approval_process_question=approval_process_question,
+        )
+        if source:
+            ranked.append(source)
+        return True
+
+    for doc in targeted_documents:
+        if rank_document(doc):
+            searched_count += 1
+    general_documents = list(documents)
+    for index, doc in enumerate(general_documents):
         if index == SEARCH_DOCUMENT_LIMIT:
             limit_reached = True
             break
-        searched_count += 1
-        source = _relevant_source(doc, keywords, signature_question)
-        if source:
-            ranked.append(source)
+        if rank_document(doc):
+            searched_count += 1
     matched_sources = [source for _, source in sorted(ranked, key=lambda item: item[0], reverse=True)[:5]]
     scope = {"documents_searched": searched_count, "limit_reached": limit_reached, "document_limit": SEARCH_DOCUMENT_LIMIT}
     scope_warning = (

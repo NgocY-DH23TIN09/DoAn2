@@ -60,7 +60,10 @@ def effective_permissions(user: dict | None) -> dict[str, list[str]]:
 
     override = user.get("permissions")
     if isinstance(override, dict):
-        return _normalize_permissions(override)
+        normalized = _normalize_permissions(override)
+        if role == "employee" and "approvals" not in override:
+            normalized["approvals"] = ["view", "add", "edit"]
+        return normalized
 
     role_permissions_config = system_config().get("permissions", {})
     if isinstance(role_permissions_config, dict) and role in role_permissions_config:

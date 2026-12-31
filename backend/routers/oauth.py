@@ -12,12 +12,13 @@ from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
 import requests
+import jwt
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pymongo.errors import DuplicateKeyError
 
-from backend.database import oauth_login_states, users_collection
-from backend.security import create_access_token, hash_password
+from backend.database import auth_sessions_collection, oauth_login_states, users_collection
+from backend.security import create_access_token, get_algorithm, get_secret_key, hash_password
 
 router = APIRouter(prefix="/api/auth", tags=["OAuth"])
 logger = logging.getLogger(__name__)
@@ -177,6 +178,15 @@ def _exchange_and_login(provider: Provider, code: str, verifier: str):
     if not user.get("is_active", True):
         return _oauth_error_page("Tài khoản đã bị khóa.", status_code=403)
     token = create_access_token({"sub": str(user["_id"]), "role": user.get("role", "employee")})
+    claims = jwt.decode(token, get_secret_key(), algorithms=[get_algorithm()])
+    now = datetime.now(timezone.utc)
+    auth_sessions_collection.insert_one({
+        "jti": claims["jti"],
+        "user_id": str(user["_id"]),
+        "created_at": now,
+        "expires_at": datetime.fromtimestamp(claims["exp"], timezone.utc),
+        "revoked": False,
+    })
     return _oauth_success_page(token)
 
 

@@ -274,10 +274,5 @@ async def internal_error_handler(request: Request, exc):
 
 
 if __name__ == "__main__":
-    import uvicorn, webbrowser, threading
-
-    def open_browser():
-        webbrowser.open("http://127.0.0.1:8000")
-
-    threading.Timer(1.5, open_browser).start()
+    import uvicorn
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

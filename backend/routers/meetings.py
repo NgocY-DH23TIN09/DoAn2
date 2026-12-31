@@ -1,4 +1,5 @@
 import logging
+import os
 import threading
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -134,6 +135,7 @@ def _run_google_oauth(user_id: str, ready: threading.Event, result: dict):
         flow = BrowserAuthorizationFlow.from_client_secrets_file(
             str(GOOGLE_CLIENT_SECRETS), scopes=GOOGLE_CALENDAR_SCOPES
         )
+        app_url = os.getenv("APP_URL", "http://127.0.0.1:8000").rstrip("/")
         credentials = flow.run_local_server(
             host="localhost",
             port=0,
@@ -141,7 +143,7 @@ def _run_google_oauth(user_id: str, ready: threading.Event, result: dict):
             authorization_prompt_message=None,
             success_message=(
                 "Kết nối Google Calendar thành công. "
-                '<a href="http://127.0.0.1:8000/dashboard?module=meetings">'
+                f'<a href="{app_url}/dashboard?module=meetings">'
                 "Quay lại NexusOffice</a>"
             ),
             access_type="offline",

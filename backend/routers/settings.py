@@ -110,7 +110,7 @@ def _audit_serialize(item: dict, actor_email: str = "") -> dict:
         "entity_id": item.get("entity_id", ""),
         "detail": item.get("detail"),
         "changes": jsonable_encoder(item.get("changes") or {}),
-        "result": item.get("result") or "success",
+        "result": item.get("result") or "unknown",
         "created_at": created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at or ""),
     }
 

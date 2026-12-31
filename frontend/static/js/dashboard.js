@@ -1097,8 +1097,8 @@ async function loadStorageOverview(probe = false) {
             storageStatusCard("Google Drive", driveConnected ? "Đã kết nối" : "Chưa kết nối", google.email || google.message, driveConnected ? "emerald" : "slate", "cloud") +
             storageStatusCard("Đồng bộ tài liệu", syncReady ? "Đã đồng bộ" : storage.reconnect_required ? "Cần kết nối lại" : "Chưa kích hoạt", storage.inventory_error || storage.message, syncReady ? "emerald" : storage.reconnect_required ? "rose" : "amber", "refresh-cw") +
             storageStatusCard("Tổng tài liệu", overview.documents.total, "Số tài liệu hiện có trong MongoDB", "indigo", "files") +
-            storageStatusCard("Gemini AI", geminiActive ? "Hoạt động" : integrations.gemini.status === "error" ? "Lỗi" : overview.gemini.configured ? "Đã cấu hình" : "Chưa cấu hình", integrations.gemini.message, geminiActive ? "emerald" : integrations.gemini.status === "error" ? "rose" : overview.gemini.configured ? "amber" : "slate", "sparkles") +
-            storageStatusCard("SMTP", smtpActive ? "Hoạt động" : integrations.smtp.status === "error" ? "Lỗi" : overview.smtp.configured ? "Đã cấu hình" : "Chưa cấu hình", integrations.smtp.message, smtpActive ? "emerald" : integrations.smtp.status === "error" ? "rose" : overview.smtp.configured ? "amber" : "slate", "mail") +
+            storageStatusCard("Gemini AI", geminiActive ? "Hoạt động" : integrations.gemini.status === "error" ? "Lỗi" : integrations.gemini.status === "configured" ? "Đã cấu hình" : overview.gemini.configured ? "Đã cấu hình" : "Chưa cấu hình", integrations.gemini.message, geminiActive ? "emerald" : integrations.gemini.status === "error" ? "rose" : "amber", "sparkles") +
+            storageStatusCard("SMTP", smtpActive ? "Hoạt động" : integrations.smtp.status === "error" ? "Lỗi" : integrations.smtp.status === "configured" ? "Đã cấu hình" : overview.smtp.configured ? "Đã cấu hình" : "Chưa cấu hình", integrations.smtp.message, smtpActive ? "emerald" : integrations.smtp.status === "error" ? "rose" : "amber", "mail") +
             storageStatusCard("API Key Gemini", overview.gemini.configured ? "Đã cấu hình" : "Chưa cấu hình", `Model: ${overview.gemini.model}`, overview.gemini.configured ? "emerald" : "slate", "key-round");
         document.getElementById("storageGoogleDetail").textContent =
             `${google.email ? `Tài khoản: ${google.email}` : google.message} ${google.configured ? "OAuth đã cấu hình." : "OAuth chưa cấu hình."}`;
@@ -1206,7 +1206,7 @@ async function loadAuditPage(page = auditPage) {
                 </td>
                 <td class="p-3">${escapeHtml(auditActionLabel(item.action))}</td>
                 <td class="p-3">${escapeHtml(auditEntityLabel(item.entity_type))}<div class="text-xs text-slate-500">${escapeHtml(item.detail || item.entity_id)}</div></td>
-                <td class="p-3">${item.result === "success" ? '<span class="text-emerald-600 font-medium">Thành công</span>' : escapeHtml(item.result)}</td>
+                <td class="p-3">${item.result === "success" ? '<span class="text-emerald-600 font-medium">Thành công</span>' : item.result === "unknown" ? '<span class="text-slate-500">Không xác định</span>' : escapeHtml(item.result)}</td>
                 <td class="p-3"><button type="button" onclick="viewAuditDetail('${item.id}')" class="text-indigo-700 hover:underline">Xem</button></td>
             </tr>
         `).join("") : '<tr><td colspan="6" class="p-5 text-center text-slate-500">Không có nhật ký phù hợp.</td></tr>';
@@ -1269,7 +1269,7 @@ async function viewAuditDetail(auditId) {
             <div><span class="text-slate-500">Người thực hiện:</span> <strong>${escapeHtml(item.actor_name || "Không xác định")}</strong> ${escapeHtml(item.actor_email || "")}</div>
             <div><span class="text-slate-500">Hành động:</span> <strong>${escapeHtml(auditActionLabel(item.action))}</strong></div>
             <div><span class="text-slate-500">Đối tượng:</span> <strong>${escapeHtml(auditEntityLabel(item.entity_type))}</strong> · ${escapeHtml(item.entity_id)}</div>
-            <div><span class="text-slate-500">Kết quả:</span> <strong>${item.result === "success" ? "Thành công" : escapeHtml(item.result)}</strong></div>
+            <div><span class="text-slate-500">Kết quả:</span> <strong>${item.result === "success" ? "Thành công" : item.result === "unknown" ? "Không xác định" : escapeHtml(item.result)}</strong></div>
             <div><span class="text-slate-500">Chi tiết:</span> ${escapeHtml(item.detail || "Không có")}</div>
             <div><span class="text-slate-500">Thay đổi:</span><pre class="mt-2 bg-slate-50 border border-slate-200 rounded-lg p-3 overflow-auto text-xs">${escapeHtml(JSON.stringify(item.changes || {}, null, 2))}</pre></div>
         `;

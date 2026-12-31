@@ -248,8 +248,12 @@ def admin_system_overview(probe_integrations: bool = Query(False)):
         "revoked": {"$ne": True},
         "expires_at": {"$gt": now},
     }
-    online_user_ids = auth_sessions_collection.distinct("user_id", active_session_query)
-    online_users = len(set(online_user_ids))
+    online_user_ids = set(auth_sessions_collection.distinct("user_id", active_session_query))
+    active_user_ids = {
+        str(user["_id"])
+        for user in users_collection.find({"is_active": {"$ne": False}}, {"_id": 1})
+    }
+    online_users = len(online_user_ids & active_user_ids)
     offline_users = max(total_accounts - online_users, 0)
 
     mongodb_status = "connected"
@@ -271,7 +275,7 @@ def admin_system_overview(probe_integrations: bool = Query(False)):
     gemini_model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite"
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if gemini_key and not gemini_key.lower().startswith("your_") and not probe_integrations:
-        gemini_status = "active"
+        gemini_status = "configured"
         gemini_message = "Gemini AI đã cấu hình. Dùng Làm mới để kiểm tra phản hồi thực tế."
     elif gemini_key and not gemini_key.lower().startswith("your_"):
         try:
@@ -300,7 +304,7 @@ def admin_system_overview(probe_integrations: bool = Query(False)):
     smtp_message = "Chưa cấu hình SMTP_HOST."
     smtp_host = os.getenv("SMTP_HOST", "").strip()
     if smtp_host and not probe_integrations:
-        smtp_status = "active"
+        smtp_status = "configured"
         smtp_message = "SMTP_HOST đã cấu hình. Dùng Làm mới để kiểm tra kết nối thực tế."
     elif smtp_host:
         try:

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pymongo.errors import PyMongoError
+from pymongo.errors import ConnectionFailure, PyMongoError
 import jwt
 from bson import ObjectId
 
@@ -34,11 +35,40 @@ from backend.security import (
 )
 from backend.seed import seed_data
 
+logger = logging.getLogger(__name__)
+
+
+def initialize_database() -> None:
+    ensure_database_schema()
+    seed_data()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await run_in_threadpool(ensure_database_schema)
-    await run_in_threadpool(seed_data)
+    max_attempts = 5
+    retry_delay_seconds = 2
+    for attempt in range(1, max_attempts + 1):
+        try:
+            await run_in_threadpool(initialize_database)
+            break
+        except ConnectionFailure as exc:
+            if attempt == max_attempts:
+                logger.exception(
+                    "MongoDB vẫn không khả dụng sau %s lần thử.",
+                    max_attempts,
+                )
+                raise RuntimeError(
+                    "Không thể kết nối MongoDB sau 5 lần thử. "
+                    "Kiểm tra Atlas/replica set và kết nối mạng."
+                ) from exc
+            logger.warning(
+                "MongoDB chưa sẵn sàng (lần %s/%s): %s. Sẽ thử lại sau %s giây.",
+                attempt,
+                max_attempts,
+                exc,
+                retry_delay_seconds,
+            )
+            await asyncio.sleep(retry_delay_seconds)
     yield
 
 
@@ -48,7 +78,6 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
-logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent
 get_secret_key()

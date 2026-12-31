@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 
 from backend.database import auth_sessions_collection, departments_collection, users_collection
-from backend.routers.auth import get_current_user, require_roles
+from backend.routers.auth import get_current_user, require_action, require_roles
 from backend.security import hash_password
 from backend.audit import record_audit
 
@@ -56,7 +56,7 @@ def _serialize_user(u: dict) -> dict:
     }
 
 
-@router.get("/", dependencies=[Depends(require_roles("admin", "manager"))])
+@router.get("/", dependencies=[Depends(require_action("employees", "view"))])
 def list_employees(department: Optional[str] = None, search: Optional[str] = None):
     query: dict = {}
     if department:
@@ -73,7 +73,7 @@ def list_employees(department: Optional[str] = None, search: Optional[str] = Non
 
 
 @router.post("/")
-def create_employee(payload: EmployeeCreate, actor: dict = Depends(require_roles("admin", "manager"))):
+def create_employee(payload: EmployeeCreate, actor: dict = Depends(require_action("employees", "add"))):
     if actor["role"] not in {"admin", "manager"} and payload.role != "employee":
         raise HTTPException(status_code=403, detail="Quản lý chỉ có thể tạo tài khoản nhân viên.")
     if actor["role"] == "manager" and payload.role != "employee":
@@ -100,17 +100,22 @@ def create_employee(payload: EmployeeCreate, actor: dict = Depends(require_roles
     return _serialize_user(doc)
 
 
-@router.patch("/{emp_id}", dependencies=[Depends(require_roles("admin", "manager"))])
+@router.patch("/{emp_id}", dependencies=[Depends(require_action("employees", "edit"))])
 def update_employee(
     emp_id: str,
     payload: EmployeeUpdate,
-    actor: dict = Depends(require_roles("admin", "manager")),
+    actor: dict = Depends(require_action("employees", "edit")),
 ):
     if not ObjectId.is_valid(emp_id):
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
     target = users_collection.find_one({"_id": ObjectId(emp_id)})
     if target is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
+    if actor.get("role") == "employee" and (
+        target.get("role") != "employee"
+        or payload.role not in {None, "employee"}
+    ):
+        raise HTTPException(status_code=403, detail="Nhân viên chỉ được sửa tài khoản nhân viên.")
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
     if "password" in updates:
         updates["password_hash"] = hash_password(updates.pop("password"))
@@ -133,16 +138,18 @@ def update_employee(
     return _serialize_user(updated)
 
 
-@router.delete("/{emp_id}", dependencies=[Depends(require_roles("admin", "manager"))])
+@router.delete("/{emp_id}", dependencies=[Depends(require_action("employees", "delete"))])
 def delete_employee(
     emp_id: str,
-    actor: dict = Depends(require_roles("admin", "manager")),
+    actor: dict = Depends(require_action("employees", "delete")),
 ):
     if not ObjectId.is_valid(emp_id):
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
     target = users_collection.find_one({"_id": ObjectId(emp_id)})
     if target is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
+    if actor.get("role") == "employee" and target.get("role") != "employee":
+        raise HTTPException(status_code=403, detail="Nhân viên chỉ được xóa tài khoản nhân viên.")
     if actor.get("id") == emp_id:
         raise HTTPException(status_code=400, detail="Không thể xóa tài khoản đang đăng nhập.")
     users_collection.delete_one({"_id": ObjectId(emp_id)})

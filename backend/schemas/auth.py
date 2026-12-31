@@ -62,6 +62,7 @@ class UserResponse(BaseModel):
 
 class ProfileResponse(UserResponse):
     permissions: list[str]
+    permission_actions: dict[str, list[str]]
 
 
 class TokenResponse(BaseModel):

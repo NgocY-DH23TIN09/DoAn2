@@ -491,6 +491,72 @@ def test_task_crud_uses_string_object_ids():
             tasks_collection.delete_one({"_id": ObjectId(task_id)})
 
 
+def test_employee_permission_can_edit_and_delete_employee_account():
+    suffix = str(uuid4().int % 10**8).zfill(8)
+    manager_login = client.post(
+        "/api/auth/login",
+        json={"username": "manager", "password": "Manager@123"},
+    )
+    manager_headers = {"Authorization": f"Bearer {manager_login.json()['access_token']}"}
+    target_password = "Abcdef12"
+    target_create = client.post(
+        "/api/v1/employees/",
+        headers=manager_headers,
+        json={
+            "full_name": "Managed Employee",
+            "email": f"managed.employee.{suffix}@example.com",
+            "position": "Nhân viên",
+            "department": "Phòng Kinh doanh",
+            "role": "employee",
+            "password": target_password,
+        },
+    )
+    assert target_create.status_code == 200
+    target_id = target_create.json()["id"]
+
+    actor_email = f"permission.actor.{suffix}@example.com"
+    actor_create = client.post(
+        "/api/v1/employees/",
+        headers=manager_headers,
+        json={
+            "full_name": "Permission Actor",
+            "email": actor_email,
+            "position": "Nhân viên",
+            "department": "Phòng Kinh doanh",
+            "role": "employee",
+            "password": target_password,
+        },
+    )
+    assert actor_create.status_code == 200
+    actor_id = actor_create.json()["id"]
+
+    permission_update = client.put(
+        f"/api/v1/settings/permissions/users/{actor_id}",
+        headers=manager_headers,
+        json={"permissions": {"employees": ["edit", "delete"]}},
+    )
+    assert permission_update.status_code == 200
+
+    actor_login = client.post(
+        "/api/auth/login",
+        json={"username": actor_email, "password": target_password},
+    )
+    actor_headers = {"Authorization": f"Bearer {actor_login.json()['access_token']}"}
+    update_response = client.patch(
+        f"/api/v1/employees/{target_id}",
+        headers=actor_headers,
+        json={"full_name": "Updated By Permission"},
+    )
+    assert update_response.status_code == 200
+    assert update_response.json()["full_name"] == "Updated By Permission"
+
+    delete_response = client.delete(
+        f"/api/v1/employees/{target_id}",
+        headers=actor_headers,
+    )
+    assert delete_response.status_code == 200
+
+
 def test_upload_rejects_unsupported_file_types():
     login = client.post(
         "/api/auth/login",

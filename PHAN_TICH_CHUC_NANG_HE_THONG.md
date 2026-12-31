@@ -2,165 +2,220 @@
 
 ## 1. Tổng quan
 
-NexusOffice là ứng dụng văn phòng số nội bộ, tập trung các nghiệp vụ quản lý nhân sự, văn bản, công việc, lịch làm việc, cuộc họp và trình ký. Hệ thống có trợ lý AI để phân tích/tóm tắt tài liệu và hỏi đáp dựa trên nội dung tài liệu; đồng thời có thể kết nối Google Calendar và Google Drive.
+NexusOffice là ứng dụng văn phòng số nội bộ cho:
 
-Đây là ứng dụng web dạng client-server:
+- Tài khoản, nhân sự và phân quyền.
+- Văn bản/thư viện tài liệu.
+- Công việc.
+- Lịch làm việc.
+- Cuộc họp và biên bản.
+- Trình ký/phê duyệt.
+- Báo cáo.
+- Trợ lý AI.
+- Google Calendar/Drive.
 
-- **Backend:** Python, FastAPI; cung cấp giao diện HTML/Jinja và API JSON.
-- **Frontend:** HTML, CSS, JavaScript thuần trong `frontend/`.
-- **Cơ sở dữ liệu:** MongoDB; lưu người dùng và dữ liệu nghiệp vụ.
-- **Lưu tệp:** Google Drive cho thư viện tài liệu mới; dữ liệu cũ có thể còn tham chiếu tệp cục bộ.
-- **AI:** Google Gemini nếu có cấu hình API key; một số luồng có quy tắc/tóm tắt dự phòng khi Gemini không khả dụng.
+Backend FastAPI cung cấp API và trang HTML/Jinja. Frontend HTML/CSS/JavaScript thuần gọi API bằng fetch/Bearer JWT.
 
-## 2. Các nhóm người dùng và quyền
+## 2. Vai trò và quyền
 
-Hệ thống có ba vai trò chính:
+### Admin
 
-| Vai trò | Chức năng tổng quát |
-| --- | --- |
-| **Admin** | Quản trị tài khoản, phân quyền nhân viên, phòng ban, cấu hình hệ thống và xem nhật ký kiểm toán. Không dùng các nghiệp vụ thường ngày; có một số quyền đặc biệt như kích hoạt kho tài liệu hoặc xóa tài liệu. |
-| **Manager** | Có quyền nghiệp vụ đầy đủ: văn bản, trình ký, nhân sự, công việc, lịch, cuộc họp, báo cáo và trợ lý. Có thể tạo tài khoản Employee. |
-| **Employee** | Chỉ truy cập các phân hệ và thao tác được cấp. Quyền có thể đặt theo vai trò mặc định hoặc ghi đè riêng từng nhân viên. Nhân viên chủ yếu xem tài liệu/công việc được phân quyền và cập nhật công việc của mình. |
+- Quản trị tài khoản, phòng ban, cấu hình và audit.
+- Dashboard Admin chỉ hiển thị nhân sự/settings theo UX hiện tại.
+- Middleware cho Admin bypass các action edit/delete và route employees/settings/storage.
+- `require_action()` cho Admin bypass module employees hoặc action edit/delete.
+- Một số endpoint role-specific vẫn chỉ cho Admin hoặc Admin/Manager.
+- Admin không được coi là Manager nghiệp vụ mặc định; quyền nghiệp vụ thường phụ thuộc route/exception.
 
-Các quyền thao tác gồm xem, thêm, sửa và xóa. Backend kiểm tra JWT, vai trò và quyền phân hệ; không chỉ dựa vào việc ẩn/hiện nút trên giao diện.
+### Manager
 
-## 3. Chức năng nghiệp vụ
+- Có toàn bộ view/add/edit/delete trên các module trong `MODULES`.
+- Có quyền nghiệp vụ đầy đủ.
+- Có thể tạo tài khoản Employee.
+- Có thể chỉnh quyền Employee qua settings permission.
+- Không thể chỉnh quyền Admin/Manager qua route permission user.
 
-### 3.1. Tài khoản và phiên đăng nhập
+### Employee
 
-- Đăng ký tài khoản Employee, đăng nhập bằng tên đăng nhập/email/số điện thoại và mật khẩu.
-- Cấp access token JWT; hỗ trợ đăng xuất, xem phiên đang hoạt động, thu hồi một phiên hoặc tất cả phiên.
-- Đổi mật khẩu; đặt lại mật khẩu qua token gửi email nếu máy chủ SMTP được cấu hình.
-- Có thể cấu hình đăng nhập OAuth Google hoặc Microsoft. Tài khoản OAuth mới được tạo với vai trò Employee; email đã gắn với tài khoản khác không tự động hợp nhất.
-- Mật khẩu được băm; tài khoản bị khóa không thể đăng nhập hoặc tiếp tục sử dụng API.
+- Quyền module/action lấy từ override tài khoản hoặc cấu hình role.
+- Không có quyền mặc định trong `DEFAULT_PERMISSIONS["employee"]`.
+- Có thể được cấp từng action view/add/edit/delete.
+- `/api/auth/me` trả `permissions` và `permission_actions`.
+- Frontend dùng `permission_actions` để hiển thị nút theo action.
 
-### 3.2. Quản lý nhân sự và phòng ban
+## 3. Tài khoản và xác thực
 
-- Admin/Manager tìm kiếm, lọc và xem danh sách nhân viên.
-- Tạo tài khoản nhân viên với họ tên, email, số điện thoại, chức vụ, phòng ban, vai trò và mật khẩu ban đầu.
-- Admin có thể cập nhật thông tin, trạng thái hoạt động, vai trò và mật khẩu; đổi mật khẩu sẽ thu hồi các phiên đăng nhập hiện có.
-- Quản lý danh mục phòng ban: xem, thêm, sửa và xóa (thao tác thay đổi danh mục giới hạn cho Admin).
-- Phân quyền phân hệ cho từng Employee; Admin/Manager không được chỉnh quyền nghiệp vụ qua cơ chế này.
+- Đăng ký Employee.
+- Login bằng username/email/phone và mật khẩu.
+- JWT access token; logout/revoke sessions.
+- Xem phiên đăng nhập.
+- Đổi mật khẩu.
+- Quên/reset mật khẩu qua email nếu SMTP được cấu hình.
+- OAuth Google/Microsoft login.
+- Tài khoản OAuth mới tạo role Employee.
+- Tài khoản khóa không đăng nhập/tiếp tục API.
+- Password hash dùng security module.
+- Access token expiration/algorithm/secret đọc từ cấu hình.
 
-### 3.3. Quản lý văn bản và thư viện tài liệu
+## 4. Quản lý tài khoản theo phân quyền
 
-- Tạo hồ sơ văn bản với tiêu đề, số hiệu, loại, nội dung và tệp đính kèm.
-- Danh sách hỗ trợ tìm kiếm nội dung/tên/số hiệu, lọc trạng thái và phân trang.
-- Tải tệp PDF, DOCX, TXT, Markdown, CSV, JPG/JPEG hoặc PNG; giới hạn 10 MB.
-- Đọc nội dung từ PDF/DOCX/văn bản/ảnh. PDF scan và ảnh dùng OCR tiếng Việt/Anh khi đã cài cấu hình Tesseract tương ứng; kết quả có thông tin phương pháp, số trang OCR và cảnh báo trích xuất.
-- Phân tích loại tài liệu, chủ đề, tóm tắt và các trường nhận diện văn bản. Gemini được dùng khi có API key; nếu không, dùng quy tắc dự phòng.
-- Với thao tác tải lên thư viện, hệ thống trả thông tin nhận diện để người dùng kiểm tra trước. Chỉ khi xác nhận mới lưu; tên chuẩn gồm số thứ tự, mã loại, đơn vị ban hành và tên tài liệu. Nếu thiếu căn cứ, hệ thống không tự bịa thành phần tên.
-- Tệp mới của thư viện được lưu trên Google Drive. MongoDB lưu metadata, nội dung trích xuất, kết quả phân tích và tham chiếu tệp. Có thể xem/tải tệp và xem trước bố cục DOCX.
-- Văn bản có luồng trạng thái chờ duyệt, đã duyệt hoặc từ chối. Manager/Admin xử lý phê duyệt; người tạo có thể sửa văn bản theo các điều kiện quyền của API.
-- Hỗ trợ đọc lại/phân tích lại tệp Drive đang chờ duyệt. Xóa tài liệu có thể đưa tệp Drive vào thùng rác hoặc xóa tệp cục bộ tương ứng.
-- Có API trạng thái kho và thao tác kích hoạt thư viện tài liệu dùng Drive.
+### Xem tài khoản
 
-### 3.4. Trình ký và phê duyệt
+- Route `GET /api/v1/employees/` yêu cầu `employees.view`.
+- Admin/Manager có route role-specific hiện có; Employee chỉ cần quyền view.
+- Manager xem toàn bộ danh sách.
 
-- Tạo phiếu theo loại nghỉ phép, chi phí, văn bản hoặc mua sắm; nhập nội dung, số tiền và người duyệt.
-- Danh sách phiếu có tìm kiếm, lọc trạng thái, người yêu cầu/người duyệt và lịch sử xử lý.
-- Người được chỉ định có thể duyệt hoặc từ chối, kèm ý kiến; thao tác được ghi vào lịch sử và nhật ký kiểm toán.
-- Có thể cấu hình phê duyệt một hoặc hai cấp. Ở chế độ hai cấp, người duyệt cấp hai chỉ xử lý sau khi cấp một duyệt; từ chối kết thúc luồng.
+### Tạo tài khoản
 
-### 3.5. Quản lý công việc
+- Route POST `/api/v1/employees/` yêu cầu `employees.add`.
+- Manager có add mặc định.
+- Admin bypass employees.
+- Employee có thể được cấp add.
+- Employee/Manager chỉ tạo role employee.
+- Admin có thể tạo role admin/manager/employee.
+- Email phải không trùng.
 
-- Tạo công việc, mô tả, người được giao, mức ưu tiên và hạn hoàn thành.
-- Lọc theo trạng thái/từ khóa, phân trang và cập nhật thông tin hoặc trạng thái (`todo`, `in_progress`, `done`).
-- Employee chỉ thấy công việc được giao cho mình và chỉ cập nhật công việc của mình; Manager có quyền quản lý nghiệp vụ đầy đủ.
-- Công việc có thể được tạo trực tiếp từ một đầu việc trong biên bản họp, gắn liên kết nguồn biên bản.
+### Sửa tài khoản
 
-### 3.6. Lịch làm việc
+- Route PATCH `/api/v1/employees/{id}` yêu cầu `employees.edit`.
+- Manager/Admin có edit mặc định/bypass.
+- Employee có thể được cấp edit.
+- Employee chỉ sửa tài khoản target role employee.
+- Employee không đổi target role sang Admin/Manager.
+- Employee có thể sửa thông tin, active/password theo schema.
+- Đổi password thu hồi auth sessions.
 
-- Tạo, sửa, xóa và tìm kiếm lịch.
-- Phạm vi lịch gồm cá nhân, phòng ban và toàn công ty. Nhân viên xem lịch cá nhân, lịch phòng ban của mình và lịch công ty; Admin/Manager có thể tạo lịch phạm vi rộng hơn.
-- Hệ thống chuẩn hóa thời gian lưu về UTC; giờ nhập không có múi giờ được hiểu là giờ Việt Nam (UTC+7).
+### Xóa tài khoản
 
-### 3.7. Cuộc họp thông minh
+- Route DELETE `/api/v1/employees/{id}` yêu cầu `employees.delete`.
+- Employee có thể được cấp delete.
+- Employee chỉ xóa tài khoản target role employee.
+- Không xóa tài khoản đang đăng nhập.
+- Xóa auth sessions liên quan.
 
-- Tạo biên bản từ chủ đề, ngày họp, người tham dự và ghi chú thô.
-- AI tóm tắt ghi chú; bộ quy tắc dựa trên từ khóa tách các dòng có thể là đầu việc.
-- Lưu, tìm kiếm, sửa và xóa biên bản; xuất biên bản ra DOCX.
-- Chuyển đầu việc đã trích xuất thành công việc, chọn nhân viên nhận và hạn hoàn thành.
-- Có thể kết nối Google Calendar và tạo sự kiện Google Meet trong tương lai, trả về liên kết tham gia khi Google cấp.
+### Phân quyền tài khoản
 
-### 3.8. Google Calendar và Google Drive
+- `GET/PUT /api/v1/settings/permissions/users` chỉ Admin/Manager.
+- Employee không được cấp quyền phân quyền tài khoản qua route này.
+- Manager không thể chỉnh quyền Admin/Manager.
+- Permission user được lưu trong `users.permissions`.
+- Permission actions có thể là list hoặc dict boolean.
 
-- Trang Google Workspace cho phép mỗi tài khoản NexusOffice cấu hình OAuth Google riêng, xem trạng thái kết nối, kết nối/ngắt kết nối và chọn lại tài khoản Google đã lưu.
-- Sau khi kết nối, có thể xem các sự kiện Calendar sắp tới, duyệt tệp Drive mà ứng dụng được cấp quyền và tải tệp lên Drive (tối đa 20 MB).
-- Kho thư viện tài liệu là luồng riêng sử dụng Drive làm nơi lưu tệp nghiệp vụ; cần tài khoản Google được cấu hình và quyền phù hợp.
-- Có cả luồng Calendar cũ dùng `credentials.json` và token cục bộ trong `google_tokens/`. Khi triển khai cần phân biệt luồng cũ này với cấu hình OAuth Workspace riêng trên giao diện.
-- OAuth Google/Microsoft dùng cho **đăng nhập** là luồng khác với OAuth Google Workspace dùng cho Calendar/Drive.
+## 5. Nhân sự và phòng ban
 
-### 3.9. Trợ lý AI và hỏi đáp tài liệu
+- Tìm kiếm/lọc danh sách nhân viên.
+- Cập nhật họ tên, phone, position, department, role, active, password.
+- Department list public sau authentication.
+- Thêm/sửa/xóa department chỉ Admin.
+- Manager không sửa department theo route hiện tại.
 
-- Tóm tắt tài liệu đã có nội dung trích xuất; kết quả có thể được lưu lại trên hồ sơ.
-- Phân tích/đề xuất tên và nhóm tài liệu để người có quyền xem xét.
-- Hỏi đáp trên toàn bộ hoặc danh sách tài liệu được chọn. Backend tìm đoạn liên quan theo từ khóa, xếp hạng tối đa năm nguồn và trả trích dẫn để đối chiếu.
-- Tìm kiếm giới hạn ở tối đa 500 tài liệu mới nhất mỗi lượt; phản hồi cảnh báo khi phạm vi bị giới hạn.
-- Khi Gemini không được cấu hình hoặc không thể trả lời, hệ thống có thể trả tóm tắt dự phòng hoặc các đoạn nguồn thay cho câu trả lời tổng hợp.
-- Trạng thái tích hợp cho biết MongoDB và Gemini có sẵn hay không. Lịch sử tương tác AI được lưu trong MongoDB và có thể chứa văn bản tài liệu/câu hỏi.
+## 6. Văn bản và thư viện
 
-### 3.10. Báo cáo, cấu hình và kiểm toán
+- Tạo hồ sơ văn bản từ form hoặc upload.
+- Upload PDF/DOCX/TXT/MD/CSV/JPG/JPEG/PNG, tối đa 10 MB.
+- Trích xuất native text/OCR.
+- Gemini phân loại/nhận diện metadata; fallback rule/regex.
+- Upload thư viện trả đề xuất 202 để người dùng xác nhận.
+- Sau xác nhận, chuẩn hóa tên, kiểm tra trùng, upload Drive, ghi MongoDB.
+- Tên chuẩn cần đủ số thứ tự, loại, đơn vị, tên tài liệu và confidence.
+- Drive là kho tệp mới; MongoDB lưu metadata/content/AI.
+- Tệp cũ có thể còn lưu cục bộ.
+- Xem/tải file, preview DOCX.
+- Duyệt/từ chối văn bản.
+- Reanalyze tài liệu.
+- Kho Drive có status/activate/scan.
+- Xóa tài liệu Drive có thể đưa file vào Trash và xóa record.
 
-- Dashboard báo cáo tổng số nhân viên, văn bản, trạng thái duyệt, công việc, tỷ lệ hoàn thành, phiếu trình ký, cuộc họp, lịch và phân bổ nhân viên theo phòng ban.
-- Xuất báo cáo CSV hoặc XLSX.
-- Cấu hình tên tổ chức, ngôn ngữ, giao diện sáng/tối, tự động tóm tắt AI, phê duyệt hai cấp và quyền phân hệ.
-- Nhật ký kiểm toán ghi các thao tác quan trọng như tạo/sửa/xóa nhân viên, văn bản, công việc, lịch, phiếu duyệt và cuộc họp.
-- Một số tùy chọn giao diện (ví dụ theme/ngôn ngữ) được lưu trong trình duyệt; thiết lập tổ chức và quyền hệ thống được lưu trong MongoDB.
+## 7. Trình ký
 
-## 4. Luồng sử dụng tiêu biểu
+- Tạo phiếu loại nghỉ phép/chi phí/văn bản/mua sắm.
+- Chọn người duyệt.
+- Cấu hình một hoặc hai cấp.
+- Trạng thái pending/approved/rejected.
+- Duyệt/từ chối kèm comment.
+- Lịch sử quyết định.
+- Duyệt đồng thời dùng conditional update theo status/stage.
+- Admin/Manager/Employee theo route/permission hiện có; cần đồng bộ middleware khi test.
 
-### Nạp và duyệt văn bản
+## 8. Công việc
 
-1. Người dùng mở Thư viện tài liệu, chọn tệp hợp lệ.
-2. Backend đọc nội dung/OCR và phân tích tên, loại, nhóm, số hiệu; gọi Gemini nếu đã cấu hình.
-3. Giao diện hiển thị đề xuất để người dùng kiểm tra và xác nhận.
-4. Tệp được lưu vào thư mục Drive của thư viện; metadata và nội dung trích xuất được ghi vào MongoDB.
-5. Văn bản ở trạng thái chờ duyệt; Manager/Admin duyệt hoặc từ chối.
-6. Người dùng có quyền tìm kiếm, xem nội dung, tải tệp và dùng trợ lý hỏi đáp.
+- Tạo task với title, description, priority, deadline, assignee.
+- List/filter/search/pagination.
+- Employee chỉ thấy task assignee của mình.
+- Employee chỉ sửa/xóa task của mình theo route hiện tại.
+- Manager/Admin theo role/permission middleware.
+- Update status todo/in_progress/done.
+- Task có thể tạo từ action-item cuộc họp.
+- Task response trả ObjectId dạng chuỗi.
 
-### Từ cuộc họp đến công việc
+## 9. Lịch
 
-1. Người dùng nhập ghi chú cuộc họp, chủ đề, ngày và thành phần.
-2. Hệ thống tóm tắt, tách các dòng có từ khóa biểu thị nhiệm vụ và lưu biên bản.
-3. Người dùng chọn đầu việc, người nhận và hạn để tạo công việc liên kết với biên bản.
-4. Người nhận cập nhật trạng thái công việc; báo cáo tổng hợp tiến độ.
+- Tạo/sửa/xóa/search schedule.
+- Scope personal/department/company.
+- Employee xem personal, department của mình, company.
+- Admin/Manager có quyền tạo/sửa lịch toàn đơn vị.
+- Lưu UTC; datetime không timezone hiểu là UTC+7.
+- Validate end > start.
 
-### Trình ký
+## 10. Cuộc họp
 
-1. Người yêu cầu tạo phiếu và chọn một hoặc hai người duyệt tùy cấu hình.
-2. Phiếu ở trạng thái chờ; người duyệt đúng lượt chấp thuận hoặc từ chối, có thể ghi ý kiến.
-3. Lịch sử và nhật ký kiểm toán lưu lại quá trình xử lý.
+- Tạo biên bản từ title/date/participants/raw notes.
+- AI tóm tắt.
+- Rule từ khóa tách action items.
+- Lưu/tìm kiếm/sửa/xóa.
+- Xuất DOCX.
+- Tạo task từ action item.
+- Google Meet tạo event Calendar.
+- Google status/connect.
 
-## 5. Cấu trúc dữ liệu và kỹ thuật
+## 11. Google Workspace
 
-Các collection chính gồm `users`, `departments`, `documents`, `tasks`, `meetings`, `schedules`, `approval_workflows`, `system_settings`, `google_workspace_connections`, `oauth_login_states`, `ai_interactions`, `audit_logs`, `auth_sessions` và `password_reset_tokens`.
+- OAuth Google riêng cho Calendar/Drive.
+- Status/connect/callback/delete connection.
+- Calendar events.
+- Drive files/list/upload.
+- Google login OAuth khác OAuth Workspace.
+- Luồng Calendar cũ dùng credentials.json/token cục bộ.
+- Kho tài liệu Drive là luồng riêng.
 
-ID nghiệp vụ thường là MongoDB ObjectId; API trả về dạng chuỗi. Các quan hệ giữa người tạo, người được giao, người duyệt và chủ sở hữu thường được ứng dụng quản lý bằng ID dạng chuỗi, không phải khóa ngoại tự động.
+## 12. Trợ lý AI
 
-Ứng dụng chính khởi tạo kiểm tra kết nối, chỉ mục MongoDB và dữ liệu seed khi bắt đầu chạy. `GET /api/health` kiểm tra khả năng ping MongoDB; `/demo` là giao diện minh họa mô phỏng, không phải dữ liệu nghiệp vụ được lưu thật.
+- Tóm tắt tài liệu.
+- Phân tích đề xuất.
+- Hỏi đáp tài liệu.
+- Ask tìm kiếm token/cửa sổ ký tự, không embedding.
+- Tối đa 500 tài liệu mỗi lượt.
+- Tối đa 5 nguồn.
+- Gemini lỗi/thiếu key → fallback.
+- Lịch sử AI lưu `ai_interactions`.
+- Lỗi lịch sử không làm mất response AI.
 
-Các trang giao diện chính:
+## 13. Báo cáo và cài đặt
 
-- `/login`: đăng nhập, đăng ký và hỗ trợ quên mật khẩu.
-- `/dashboard`: tổng quan, lịch, quy trình văn bản/trình ký, nhân sự, báo cáo, cấu hình và khung trợ lý.
-- `/documents`: thư viện tài liệu và Wiki AI.
-- `/tasks`: quản lý công việc.
-- `/meetings`: biên bản, đầu việc và tạo Google Meet.
-- `/google-workspace`: kết nối, Calendar và Drive.
-- `/demo`: bản demo tách biệt.
+- Overview: users, documents, approval, tasks, meetings, schedules.
+- Export CSV/XLSX.
+- Organization name/language/theme/auto summary/two-step approval.
+- Permission role config.
+- Permission user override.
+- Audit logs.
+- Theme/ngôn ngữ frontend có thể lưu localStorage.
 
-## 6. Điều kiện triển khai và giới hạn cần biết
+## 14. Trang giao diện
 
-- Cần Python 3.10+, MongoDB và các gói trong `requirements.txt`; thiếu `MONGODB_URI` thì backend chính không khởi tạo.
-- `SECRET_KEY` phải là chuỗi ngẫu nhiên tối thiểu 32 ký tự. Môi trường production cần đặt `APP_ENV=production` và mật khẩu khởi tạo Admin hợp lệ.
-- Gemini API key là tùy chọn; tên model đọc từ `GEMINI_MODEL` (mặc định trong mã là `gemini-3.5-flash-lite`). Khi không có key, các luồng có hỗ trợ dự phòng không tương đương đầy đủ với mô hình sinh.
-- OCR scan cần Tesseract cùng `vie.traineddata` và `eng.traineddata`; mỗi lượt OCR PDF xử lý tối đa 20 trang ảnh.
-- Thư viện tài liệu Drive cần OAuth/API Google và quyền truy cập hợp lệ. Dữ liệu MongoDB sao lưu riêng không bao gồm nội dung tệp đang nằm trên Drive.
-- Tải tệp thư viện giới hạn 10 MB; tải tệp Drive thông thường giới hạn 20 MB. Hỏi đáp chỉ quét tối đa 500 hồ sơ mới nhất mỗi lượt.
-- Trợ lý AI và lịch sử có thể xử lý/lưu nội dung tài liệu nhạy cảm; cần bảo vệ database, biến môi trường, cấu hình OAuth và token.
-- Bản demo và cấu hình tài khoản mẫu chỉ phù hợp kiểm thử cục bộ; cần thay mật khẩu mẫu và cấu hình secret phù hợp trước khi triển khai.
+- `/login`: login/register/reset.
+- `/dashboard`: tổng quan, lịch, trình ký, nhân sự, reports/settings.
+- `/documents`: thư viện/Wiki AI.
+- `/tasks`: công việc.
+- `/meetings`: biên bản/action items/Meet.
+- `/google-workspace`: OAuth Calendar/Drive.
+- `/demo`: demo frontend, không phải dữ liệu thật.
+- `/api/health`: ping MongoDB.
 
-## 7. Kết luận
+## 15. Kiểm tra hiện tại
 
-NexusOffice là hệ thống quản trị công việc văn phòng tích hợp trên một giao diện, với các luồng cốt lõi là quản lý văn bản và trình ký, phân công công việc, lập biên bản họp, quản lý lịch và nhân sự. Giá trị AI nằm ở khâu trích xuất/OCR, phân loại/tóm tắt văn bản, nhận diện đầu việc và hỏi đáp có nguồn dẫn. Google Drive/Calendar mở rộng lưu trữ và điều phối lịch, nhưng cần cấu hình OAuth riêng. Các chức năng nghiệp vụ dùng dữ liệu MongoDB; vì vậy trạng thái cấu hình database, quyền người dùng và kết nối tích hợp là điều kiện vận hành quan trọng.
+- Python compileall thành công.
+- Employee permission test mới: 1 passed.
+- Full pytest snapshot: 63 passed, 21 failed, 2 warnings.
+- 21 lỗi chủ yếu 403 permission/middleware và expectation test cũ.
+- Các test document storage/workflow có nhiều lỗi 403 do middleware role/action không đồng bộ.
+- Không nên coi suite hiện tại xanh trước khi sửa code/test đồng bộ.

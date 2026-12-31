@@ -2,45 +2,53 @@
 
 ## 1. Kiểu kiến trúc
 
-NexusOffice hiện được tổ chức theo mô hình **web application đơn khối (modular monolith)**:
+NexusOffice là **modular monolith** bằng Python/FastAPI:
 
-- Một tiến trình FastAPI phục vụ trang HTML, tài nguyên tĩnh và API nghiệp vụ.
-- Các nhóm API tách thành router theo miền chức năng.
-- Router truy cập MongoDB qua các collection dùng chung; chưa có lớp repository/service tổng quát tách riêng cho từng miền.
-- Một số nghiệp vụ tích hợp có module hỗ trợ riêng, nổi bật là phân tích tài liệu, Google Workspace và lưu tệp Drive.
-
-Sơ đồ phụ thuộc khái quát:
+- Một tiến trình FastAPI phục vụ trang HTML, tài nguyên tĩnh và REST API.
+- Router được tách theo miền nghiệp vụ nhưng nhiều router vẫn truy cập MongoDB trực tiếp.
+- Frontend là HTML/CSS/JavaScript thuần, được phục vụ cùng backend.
+- MongoDB lưu dữ liệu nghiệp vụ; Google Drive/Calendar, Gemini, SMTP và OCR là tích hợp ngoài.
+- Không có service/repository tổng quát riêng cho mọi miền; router thường vừa kiểm tra HTTP, vừa xử lý nghiệp vụ, vừa truy vấn database.
 
 ```text
 Trình duyệt
-  ├── Jinja/HTML templates
-  ├── JavaScript/CSS tĩnh
-  └── REST API (Bearer JWT)
+  ├── Jinja templates / HTML
+  ├── JavaScript / CSS tĩnh
+  └── REST API Bearer JWT
            │
            ▼
       main.py (FastAPI)
-       ├── middleware, trang web, health check
-       └── routers/*
-            ├── auth / OAuth / permissions
-            ├── nghiệp vụ: documents, tasks, meetings, ...
-            └── modules hỗ trợ: AI, Google Workspace, audit
+       ├── lifespan/startup
+       ├── middleware
+       ├── trang HTML, static, health
+       └── backend/routers/*
+            ├── auth/OAuth/permissions
+            ├── documents/tasks/meetings/schedules/approvals
+            ├── employees/reports/settings
+            └── assistant/google_workspace
                     │
-          ┌─────────┴──────────┐
-          ▼                    ▼
-      MongoDB          Gemini / Google APIs
-                            │
-                            └── Google Drive lưu tệp
+          ┌─────────┴────────────┐
+          ▼                      ▼
+       MongoDB          Gemini / Google / SMTP / OCR
 ```
 
-## 2. Bản đồ thư mục và trách nhiệm
+## 2. Điểm khởi chạy
+
+- `main.py` tạo `FastAPI`, mount `/static`, render Jinja, đăng ký router và middleware.
+- `backend/main.py` tái xuất `app` từ module chính để tương thích lệnh/triển khai cũ.
+- Lifespan chạy `ensure_database_schema()` rồi `seed_data()`.
+- Startup MongoDB hiện thử tối đa 5 lần khi `ConnectionFailure`, delay 2 giây/lần.
+- Nếu vẫn lỗi, startup ném `RuntimeError` và Uvicorn không khởi động.
+- `get_secret_key()`, `get_algorithm()` và `get_access_token_expire_minutes()` được gọi lúc import để kiểm tra cấu hình xác thực.
+- `/api/health` ping MongoDB và trả 503 nếu database không phản hồi.
+
+## 3. Bản đồ thư mục
 
 ```text
 DoAn2/
 ├── main.py
 ├── backend/
-│   ├── main.py
 │   ├── database.py
-│   ├── models.py
 │   ├── security.py
 │   ├── permissions.py
 │   ├── seed.py
@@ -54,126 +62,159 @@ DoAn2/
 ├── ai_assistant/
 ├── frontend/
 │   ├── templates/
-│   └── static/
-│       ├── js/
-│       └── css/
+│   └── static/js/css/
 ├── ai_datasets/
 ├── tests/
 ├── requirements.txt
 └── README.md
 ```
 
-### Điểm khởi chạy và cấu hình ứng dụng
+### `backend/database.py`
 
-- `main.py` ở thư mục gốc tạo ứng dụng FastAPI, đăng ký router, mount `/static`, render template, xử lý middleware/lỗi và cung cấp `/api/health`.
-- `backend/main.py` chỉ tái xuất đối tượng `app` từ module chính.
-- Khi ứng dụng khởi động, lifespan kiểm tra/tạo schema-index MongoDB và chạy seed dữ liệu ban đầu.
-- Cấu hình môi trường được đọc từ `.env` ở các module liên quan. MongoDB và `SECRET_KEY` là điều kiện để ứng dụng chính hoạt động.
+- Đọc `MONGODB_URI`, `MONGODB_DATABASE` từ `.env`.
+- Tạo `MongoClient` với `serverSelectionTimeoutMS=5000`.
+- Khai báo collection dùng chung.
+- `ensure_database_schema()` ping database rồi tạo index unique/partial/index tìm kiếm.
 
-### `backend/`
+### `backend/permissions.py`
 
-- `database.py`: khởi tạo MongoClient, chọn database, khai báo các collection và tạo index.
-- `models.py`: các kiểu dữ liệu TypedDict cho một số entity MongoDB (User, Document, Task, Department).
-- `schemas/`: schema Pydantic cho request/response được dùng chung, hiện gồm auth, document và task.
-- `security.py`: băm/kiểm tra mật khẩu, tạo JWT và kiểm tra cấu hình khóa/thuật toán/thời hạn token.
-- `permissions.py`: danh sách phân hệ, hành động và cách tính quyền theo vai trò/cấu hình.
-- `seed.py`: khởi tạo hoặc xử lý tài khoản quản trị và tài khoản demo theo biến môi trường.
-- `audit.py`: ghi nhật ký hành động nghiệp vụ.
-- `document_storage.py`: quản lý kho Drive, tệp đính kèm, metadata và thao tác lưu/đọc/xóa.
-- `document_preview.py`: trích xuất các khối văn bản/bảng từ DOCX để xem trước.
-- `google_workspace.py`: cấu hình OAuth Workspace, mã hóa credential, đổi token và khởi tạo dịch vụ Google.
-- `mongo_db.py`: kiểm tra khả năng truy cập kho cuộc họp.
-- `routers/`: endpoint HTTP theo miền; định nghĩa route, kiểm tra đầu vào, gọi database và module tích hợp.
+- `MODULES`: employees, documents, tasks, meetings, document_archive, assistant, reports.
+- `ACTIONS`: view, add, edit, delete.
+- Manager có toàn bộ action trên toàn bộ module.
+- Admin có `effective_permissions()` rỗng; middleware/router có ngoại lệ quản trị riêng.
+- Employee lấy quyền override tài khoản nếu `permissions` là dict; nếu không, lấy cấu hình role trong `system_settings`; nếu không có thì dùng default role.
+- `schedules` được xử lý đặc biệt bởi `has_permission()` vì lịch không nằm trong `MODULES`.
 
-Các router hiện có:
+### `backend/routers/auth.py`
 
-| Router | Miền phụ trách |
+- Đăng ký, đăng nhập, JWT, logout, sessions, đổi/đặt lại mật khẩu.
+- `get_current_user()` xác thực Bearer token và lấy user hiện tại.
+- `require_roles()` kiểm tra role.
+- `require_module()` kiểm tra module.
+- `require_action()` kiểm tra action.
+- `require_action()` hiện cho Admin bypass khi module `employees` hoặc action `edit/delete`; đây là ngoại lệ quản trị hiện tại.
+- `/api/auth/me` trả `permissions` và `permission_actions`.
+
+### Router hiện có
+
+| Router | Trách nhiệm |
 | --- | --- |
-| `auth.py` | Đăng ký/đăng nhập, JWT, phiên đăng nhập, đổi/đặt lại mật khẩu, thông tin người dùng và dependency phân quyền. |
-| `oauth.py` | Đăng nhập OAuth Google/Microsoft; tách biệt với OAuth Workspace dùng cho lịch và Drive. |
-| `documents.py` | CRUD văn bản, tải lên, lưu trữ, tải/xem trước tệp, nhận diện tên và duyệt văn bản. |
-| `assistant.py` | Tóm tắt, phân tích đề xuất, phê duyệt đề xuất và hỏi đáp trên tài liệu. |
-| `tasks.py` | Tạo, tìm kiếm, cập nhật và xóa công việc. |
-| `meetings.py` | Biên bản họp, xuất DOCX, tạo công việc từ đầu việc và Google Meet. |
-| `schedules.py` | Lịch cá nhân/phòng ban/toàn công ty và chuyển đổi múi giờ. |
-| `approvals.py` | Phiếu trình ký, quy trình một/hai cấp và lịch sử phê duyệt. |
-| `employees.py` | Tài khoản nhân viên và danh mục phòng ban. |
-| `reports.py` | Chỉ số tổng quan và xuất CSV/XLSX. |
-| `settings.py` | Cấu hình hệ thống, quyền người dùng, nhật ký kiểm toán. |
-| `google_workspace.py` | Cấu hình/kết nối Google, Calendar events và Drive file API. |
+| auth | JWT, phiên, đăng ký/login/reset |
+| oauth | OAuth Google/Microsoft login |
+| employees | tài khoản nhân viên, phòng ban |
+| settings | cấu hình, quyền user, audit |
+| documents | CRUD, upload, preview/download, Drive, duyệt |
+| assistant | tóm tắt, phân tích, hỏi đáp, proposal |
+| tasks | công việc và assignee |
+| meetings | biên bản, DOCX, action-items, Google Meet |
+| schedules | lịch cá nhân/phòng ban/công ty |
+| approvals | phiếu trình ký và quyết định |
+| reports | overview, CSV/XLSX |
+| google_workspace | OAuth Workspace, Calendar, Drive |
 
-### `ai_assistant/`
+## 4. Frontend
 
-- `extractor.py`: trích xuất chữ từ PDF, DOCX, TXT, Markdown, CSV và ảnh.
-- `ocr.py`: chuyển trang PDF scan/ảnh thành hình và nhận dạng tiếng Việt/Anh qua Tesseract.
-- `document_analysis.py`: phân loại tài liệu, chọn nhóm, trích xuất thông tin đặt tên và dùng quy tắc dự phòng khi Gemini không sẵn sàng.
-- `summarizer.py`: gọi Gemini để tóm tắt/hỏi đáp; cung cấp kết quả dự phòng khi thiếu key hoặc có lỗi.
-- `history.py`: ghi lịch sử tương tác AI và báo trạng thái MongoDB/Gemini.
+- `frontend/templates/` chứa login, dashboard, documents, tasks, meetings, google_workspace.
+- `frontend/static/js/` chứa logic fetch API.
+- `dashboard.js` dùng `dashboardUser.permissions` và `permission_actions` để ẩn/hiện nút.
+- `auth.js` lưu access token và xử lý session.
+- `documents.js`, `tasks.js`, `meetings.js`, `google-workspace.js` xử lý từng màn hình.
+- Ẩn nút phía frontend chỉ là UX; backend vẫn là nguồn quyền cuối cùng.
 
-### `frontend/`
+## 5. AI và tích hợp
 
-- `templates/`: các trang đăng nhập, dashboard, tài liệu, công việc, cuộc họp và Google Workspace.
-- `static/js/`: mã tương tác phía trình duyệt. `auth.js` xử lý xác thực; `dashboard.js` xử lý dashboard, lịch, trình ký, nhân sự, báo cáo và cài đặt; các tệp `documents.js`, `tasks.js`, `meetings.js`, `google-workspace.js` xử lý từng màn hình nghiệp vụ.
-- `document-viewer.js` và `document-download.js`: xem/tải tệp; `global-prefs.js` và `responsive.js`: tùy chọn giao diện và bố cục responsive.
-- `static/css/`: style chung, theme, responsive, giao diện Google Workspace và giao diện thống nhất.
-- Frontend gọi API qua `fetch`; JWT được gửi trong header Bearer. Việc ẩn/hiện màn hình theo quyền là hỗ trợ UX, còn quyền thực sự vẫn phải được backend kiểm tra.
+- `ai_assistant/extractor.py`: trích xuất PDF/DOCX/TXT/MD/CSV/ảnh.
+- `ocr.py`: OCR PDF/ảnh bằng Tesseract.
+- `document_analysis.py`: phân loại/nhận diện metadata, Gemini rồi fallback regex/rule.
+- `summarizer.py`: Gemini và fallback.
+- `history.py`: lịch sử tương tác AI trong MongoDB.
+- `google_workspace.py`: OAuth, token, Calendar, Drive.
+- `document_storage.py`: kho tài liệu Drive và metadata.
+- `document_preview.py`: preview DOCX.
+- Gemini, Google, SMTP, OCR là tùy chọn theo chức năng; MongoDB và secret xác thực là nền tảng.
 
-### `ai_datasets/`
+## 6. Phân lớp request
 
-Thư mục chứa pipeline cấu hình, script sinh/kiểm tra dữ liệu và các tập dữ liệu **synthetic** cho thử nghiệm/phát triển AI. Theo mã nguồn hiện tại, các bộ dữ liệu này được script riêng sử dụng; luồng production của backend gọi Gemini và các quy tắc dự phòng, không nạp trực tiếp các tập dữ liệu vào runtime.
+1. Trình duyệt gọi API, thường kèm Bearer JWT.
+2. Middleware `enforce_api_permissions()` ánh xạ một số URL/method sang module/action.
+3. Dependency router kiểm tra JWT, role, module/action.
+4. Pydantic schema kiểm tra request khi endpoint có model.
+5. Router gọi MongoDB/module tích hợp.
+6. Response JSON/file hoặc HTTP error.
 
-### `tests/`
+Middleware và dependency có thể kiểm tra cùng một route. Cần duy trì đồng bộ ánh xạ URL/action khi thêm route mới.
 
-Các bài kiểm thử tập trung vào ứng dụng/API, lịch sử AI, lưu trữ tài liệu, trích xuất/OCR, Google Workspace, seed dữ liệu và các hồi quy workflow. `conftest.py` thiết lập fixture dùng chung cho test.
+## 7. Dữ liệu MongoDB
 
-## 3. Phân lớp xử lý request
+Các collection nổi bật:
 
-Luồng request API điển hình:
-
-1. Trình duyệt gửi HTTP request đến FastAPI; API nghiệp vụ thường đính kèm `Authorization: Bearer <JWT>`.
-2. Middleware ở `main.py` áp dụng kiểm tra quyền tổng quát cho một số nhóm đường dẫn API.
-3. Dependency tại router/endpoint kiểm tra user hiện tại, trạng thái hoạt động, vai trò hoặc quyền hành động.
-4. Pydantic schema/model xác thực dữ liệu đầu vào ở các endpoint có khai báo schema.
-5. Router chạy nghiệp vụ và gọi collection MongoDB hoặc module tích hợp.
-6. API trả JSON, file response hoặc lỗi HTTP; giao diện cập nhật nội dung tương ứng.
-
-Một số route giữ đường dẫn tương thích cũ; do đó có cả tiền tố `/api/...` và `/api/v1/...`. Các trang HTML được phục vụ bởi cùng tiến trình backend, không phải ứng dụng frontend độc lập có server API riêng.
-
-## 4. Lưu trữ và quan hệ dữ liệu
-
-MongoDB là nơi lưu tài khoản, quyền/cấu hình, văn bản, công việc, lịch, cuộc họp, trình ký, lịch sử AI và log. Những collection nổi bật:
-
-| Collection | Vai trò |
+| Collection | Nội dung |
 | --- | --- |
-| `users`, `departments` | Tài khoản, hồ sơ và phòng ban. |
-| `documents`, `document_counters` | Metadata/nội dung văn bản và bộ đếm số thứ tự. |
-| `tasks`, `meetings`, `schedules`, `approval_workflows` | Các bản ghi nghiệp vụ. |
-| `system_settings`, `google_workspace_connections` | Cấu hình hệ thống, kho Drive và kết nối OAuth Workspace. |
-| `oauth_login_states`, `auth_sessions`, `password_reset_tokens` | Trạng thái đăng nhập và vòng đời xác thực. |
-| `ai_interactions`, `audit_logs` | Lịch sử AI và nhật ký kiểm toán. |
+| users | tài khoản, role, permissions, hồ sơ |
+| departments | phòng ban |
+| documents | metadata/nội dung/AI/Drive |
+| document_counters | bộ đếm số thứ tự |
+| tasks | công việc |
+| meetings | biên bản |
+| schedules | lịch |
+| approval_workflows | phiếu trình ký |
+| system_settings | cấu hình và permissions |
+| google_workspace_connections | kết nối Workspace |
+| oauth_login_states | OAuth login state |
+| auth_sessions | phiên JWT |
+| password_reset_tokens | token đặt lại mật khẩu |
+| ai_interactions | lịch sử AI |
+| audit_logs | nhật ký kiểm toán |
 
-ID của bản ghi nghiệp vụ thường là ObjectId; các trường tham chiếu người dùng thường lưu ID dưới dạng chuỗi và được kiểm tra bởi mã ứng dụng, không có cơ chế khóa ngoại tự động.
+ObjectId được trả API dưới dạng chuỗi. Quan hệ người dùng thường lưu ID chuỗi và được kiểm tra bằng code, không có foreign key database.
 
-Metadata văn bản nằm trong MongoDB. Tệp thư viện mới nằm trên Google Drive; hồ sơ MongoDB lưu ID, tên, MIME type, thư mục và chủ sở hữu liên quan. Các tệp cũ có thể vẫn được lưu cục bộ. Vì vậy, khôi phục đầy đủ cần phối hợp dữ liệu MongoDB với tệp Drive/cục bộ.
+## 8. Phân quyền hiện tại
 
-## 5. Tích hợp và biên hệ thống
+### Admin
 
-- **Gemini:** phân tích, phân loại, tóm tắt và hỏi đáp; có thể tắt bằng cách không cấu hình API key.
-- **Tesseract/OCR:** chạy phía máy chủ cho ảnh và trang PDF scan; yêu cầu cài dữ liệu ngôn ngữ.
-- **Google Workspace:** OAuth Calendar/Drive; credential và token Workspace được mã hóa trong database. Thư viện tài liệu sử dụng Drive riêng làm kho dùng chung.
-- **Google/Microsoft OAuth login:** phục vụ đăng nhập, không đồng nghĩa với kết nối Calendar/Drive.
-- **SMTP:** chỉ cần cho gửi hướng dẫn đặt lại mật khẩu qua email.
-- **Tệp ngoài:** DOCX/PDF được xử lý tại backend; Drive là dịch vụ lưu trữ ngoài, không nằm trong bản sao MongoDB.
+- `effective_permissions()` rỗng.
+- Middleware cho phép Admin truy cập employees, settings, document storage và mọi action edit/delete.
+- Router `require_action()` cho Admin bypass employees hoặc edit/delete.
+- Một số router dùng `require_roles("admin")` hoặc `require_roles("admin", "manager")` nên không theo action permission.
+- Admin không dùng nghiệp vụ thường ngày theo UX dashboard; nhưng middleware/router có thể cho Admin edit/delete một số route.
 
-## 6. Các đặc tính và giới hạn kiến trúc
+### Manager
 
-- Đây là monolith triển khai đơn giản, nhưng router đang đảm nhiệm khá nhiều việc (HTTP validation, nghiệp vụ và truy vấn MongoDB); không có ranh giới domain/service nhất quán ở toàn dự án.
-- `database.py` khởi tạo MongoDB dùng chung cho backend; lịch sử AI có module lấy MongoDB collection riêng dựa trên biến môi trường. Cần giữ cấu hình database nhất quán giữa các module.
-- Có kiểu dữ liệu và schema Pydantic, nhưng chúng chưa bao phủ toàn bộ entity/API; một số request model được định nghĩa trực tiếp trong router.
-- Các kết nối Google, Gemini, Tesseract và SMTP là phụ thuộc ngoài tùy chọn theo từng chức năng; MongoDB và secret xác thực là phụ thuộc nền tảng bắt buộc.
-- Một số luồng tương thích cũ (ví dụ OAuth Calendar dùng `credentials.json` và token cục bộ) tồn tại song song với luồng Google Workspace mới.
-- `/demo` là trang minh họa riêng. Không nên xem nó là một môi trường backend độc lập hoặc nguồn dữ liệu nghiệp vụ thật.
+- `has_permission()` luôn true.
+- `effective_permissions()` trả toàn bộ action cho toàn bộ module.
+- Manager có quyền nghiệp vụ đầy đủ.
+- Quản lý tài khoản Employee: tạo chỉ role employee, sửa/xóa tài khoản employee.
+- Settings permission user chỉ cho Admin/Manager; Manager không thể chỉnh quyền Admin/Manager.
 
-## 7. Kết luận
+### Employee
 
-Cấu trúc hiện tại phù hợp cho một ứng dụng nội bộ quy mô nhỏ/vừa: FastAPI làm lớp điều phối trung tâm, router chia theo nghiệp vụ, MongoDB lưu dữ liệu, frontend template/JavaScript được phục vụ cùng ứng dụng, còn AI và Google được đóng gói thành các module tích hợp. Điểm cần lưu ý khi bảo trì là router còn gắn trực tiếp với database, nhiều luồng Google tồn tại song song và dữ liệu tệp nằm ngoài MongoDB; các thay đổi liên miền cần kiểm tra đồng thời quyền truy cập, route, giao diện, collection và tích hợp liên quan.
+- Quyền module/action lấy từ override tài khoản hoặc cấu hình role.
+- `/api/auth/me` trả `permission_actions`.
+- Employee có thể được cấp `employees.view/add/edit/delete`.
+- Với `employees.add`, Employee chỉ tạo tài khoản role employee.
+- Với `employees.edit`, Employee chỉ sửa tài khoản employee và không đổi role.
+- Với `employees.delete`, Employee chỉ xóa tài khoản employee.
+- Employee không thể cấp quyền cho tài khoản khác qua settings; route permission update chỉ Admin/Manager.
+
+## 9. Các đường dẫn tương thích
+
+- API có cả `/api/...` và `/api/v1/...`.
+- Middleware ánh xạ route theo tiền tố; cần kiểm tra cả hai dạng.
+- OAuth login Google/Microsoft khác OAuth Google Workspace Calendar/Drive.
+- Google Calendar cũ dùng `credentials.json`/token cục bộ; Google Workspace mới dùng OAuth/config trong database.
+- `/demo` là trang demo, không phải dữ liệu nghiệp vụ thật.
+
+## 10. Giới hạn và rủi ro kiến trúc
+
+- Router gắn trực tiếp database, khó test/maintain theo domain.
+- Middleware permission và dependency permission có logic trùng lặp nhưng không hoàn toàn giống nhau.
+- Admin bypass edit/delete trong middleware và require_action có thể làm test/API behavior khác route role-specific.
+- Một số router dùng role trực tiếp thay vì action permission.
+- Có nhiều luồng Google song song.
+- Tệp Drive/cục bộ nằm ngoài MongoDB; backup database không bao gồm tệp.
+- MongoDB và lịch sử AI có thể chứa dữ liệu nhạy cảm.
+- Full pytest snapshot hiện tại: 63 passed, 21 failed, 2 warnings. Các lỗi chủ yếu là 403 permission/middleware và expectation cũ; cần sửa code/test đồng bộ trước khi coi suite xanh.
+
+## 11. Kết luận
+
+Hệ thống phù hợp quy mô nội bộ nhỏ/vừa nhưng đang ở giai đoạn modular monolith có nhiều luồng tương thích cũ. Khi phát triển, cần đồng bộ permission middleware, router dependency, frontend capability và test. Cần giữ ranh giới rõ giữa Admin quản trị, Manager nghiệp vụ và Employee được cấp action.

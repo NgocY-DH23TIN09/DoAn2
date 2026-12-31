@@ -15,6 +15,9 @@ function escapeHtml(value) {
 let dashboardUser;
 const pendingDecisions = new Set();
 const canAccess = module => dashboardUser?.permissions?.includes(module);
+const canPerform = (module, action) =>
+    ["admin", "manager"].includes(dashboardUser?.role)
+    || dashboardUser?.permission_actions?.[module]?.includes(action);
 const canReview = () => ["admin", "manager"].includes(dashboardUser?.role);
 
 function configureDashboard(user) {
@@ -45,9 +48,12 @@ function configureDashboard(user) {
         element.hidden = !element.dataset.module.split(" ").some(canAccess);
     });
     for (const option of document.getElementById("empRole").options) {
-        option.disabled = user.role === "manager" ? option.value !== "employee" : false;
+        option.disabled =
+            user.role === "manager"
+                ? option.value !== "employee"
+                : user.role === "employee" && option.value !== "employee";
     }
-    document.getElementById("createEmployeeForm").hidden = !canReview();
+    document.getElementById("createEmployeeForm").hidden = !canPerform("employees", "add");
     document.getElementById("systemSettingsPanel").hidden = !["admin", "manager"].includes(user.role);
     document.querySelectorAll("[data-assistant]").forEach(element => {
         element.hidden = !canAccess("assistant") || !canAccess("documents");
@@ -351,12 +357,12 @@ async function loadEmployees() {
             <td class="p-3"><span class="px-2 py-0.5 rounded text-xs bg-slate-100 font-semibold">${escapeHtml(u.role)}</span></td>
             <td class="p-3">${u.is_active ? '<span class="text-emerald-600 font-medium">Hoạt động</span>' : '<span class="text-rose-600">Đã khóa</span>'}</td>
             <td class="p-3">
-                ${["admin", "manager"].includes(dashboardUser.role) ? `
+                ${canPerform("employees", "edit") ? `
                     <button type="button" class="text-xs text-indigo-700 hover:underline" onclick="editEmployee('${u.id}', ${JSON.stringify(u.full_name).replaceAll('"', '&quot;')}, ${JSON.stringify(u.phone || '').replaceAll('"', '&quot;')}, ${JSON.stringify(u.position || '').replaceAll('"', '&quot;')}, ${JSON.stringify(u.department || '').replaceAll('"', '&quot;')}, ${JSON.stringify(u.role).replaceAll('"', '&quot;')})">Sửa</button>
                     <button type="button" class="text-xs text-indigo-700 hover:underline ml-2" onclick="toggleEmployee('${u.id}', ${u.is_active})">${u.is_active ? "Khóa" : "Mở khóa"}</button>
                     <button type="button" class="text-xs text-slate-700 hover:underline ml-2" onclick="resetEmployeePassword('${u.id}')">Đặt mật khẩu</button>
-                    ${dashboardUser.id !== u.id ? `<button type="button" class="text-xs text-rose-700 hover:underline ml-2" onclick="deleteEmployee('${u.id}')">Xóa</button>` : ""}
                 ` : ""}
+                ${canPerform("employees", "delete") && dashboardUser.id !== u.id ? `<button type="button" class="text-xs text-rose-700 hover:underline ml-2" onclick="deleteEmployee('${u.id}')">Xóa</button>` : ""}
             </td>
         </tr>
     `).join("");

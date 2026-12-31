@@ -1092,13 +1092,11 @@ async function loadStorageOverview(probe = false) {
         const driveConnected = Boolean(google.connected);
         const syncReady = Boolean(storage.ready);
         const geminiActive = integrations.gemini.status === "active";
-        const smtpActive = integrations.smtp.status === "active";
         cards.innerHTML =
             storageStatusCard("Google Drive", driveConnected ? "Đã kết nối" : "Chưa kết nối", google.email || google.message, driveConnected ? "emerald" : "slate", "cloud") +
             storageStatusCard("Đồng bộ tài liệu", syncReady ? "Đã đồng bộ" : storage.reconnect_required ? "Cần kết nối lại" : "Chưa kích hoạt", storage.inventory_error || storage.message, syncReady ? "emerald" : storage.reconnect_required ? "rose" : "amber", "refresh-cw") +
             storageStatusCard("Tổng tài liệu", overview.documents.total, "Số tài liệu hiện có trong MongoDB", "indigo", "files") +
             storageStatusCard("Gemini AI", geminiActive ? "Hoạt động" : integrations.gemini.status === "error" ? "Lỗi" : integrations.gemini.status === "configured" ? "Đã cấu hình" : overview.gemini.configured ? "Đã cấu hình" : "Chưa cấu hình", integrations.gemini.message, geminiActive ? "emerald" : integrations.gemini.status === "error" ? "rose" : "amber", "sparkles") +
-            storageStatusCard("SMTP", smtpActive ? "Hoạt động" : integrations.smtp.status === "error" ? "Lỗi" : integrations.smtp.status === "configured" ? "Đã cấu hình" : overview.smtp.configured ? "Đã cấu hình" : "Chưa cấu hình", integrations.smtp.message, smtpActive ? "emerald" : integrations.smtp.status === "error" ? "rose" : "amber", "mail") +
             storageStatusCard("API Key Gemini", overview.gemini.configured ? "Đã cấu hình" : "Chưa cấu hình", `Model: ${overview.gemini.model}`, overview.gemini.configured ? "emerald" : "slate", "key-round");
         document.getElementById("storageGoogleDetail").textContent =
             `${google.email ? `Tài khoản: ${google.email}` : google.message} ${google.configured ? "OAuth đã cấu hình." : "OAuth chưa cấu hình."}`;
@@ -1106,8 +1104,6 @@ async function loadStorageOverview(probe = false) {
             `${storage.message || "Không có thông tin."}${storage.inventory_error ? ` Lỗi: ${storage.inventory_error}` : ""}`;
         document.getElementById("storageGeminiDetail").textContent =
             `${overview.gemini.configured ? "GEMINI_API_KEY đã cấu hình." : "GEMINI_API_KEY chưa cấu hình."} Model: ${overview.gemini.model}. ${integrations.gemini.message}`;
-        document.getElementById("storageSmtpDetail").textContent =
-            `${overview.smtp.configured ? "SMTP_HOST đã cấu hình." : "SMTP_HOST chưa cấu hình."} ${overview.smtp.username_configured ? "Username SMTP đã cấu hình." : "Username SMTP chưa cấu hình."} TLS: ${overview.smtp.tls ? "Bật" : "Tắt"}. ${integrations.smtp.message}`;
         const activate = document.getElementById("storageActivate");
         activate.disabled = !storage.can_activate && !storage.can_sync;
         activate.textContent = storage.ready ? "Đồng bộ kho tài liệu" : "Kích hoạt kho tài liệu";

@@ -83,7 +83,7 @@ DoAn2/
 - Manager dùng per-user permissions nếu có; nếu không có override, dùng cấu hình role trong `system_settings`; nếu không có cấu hình, manager có toàn bộ action trên toàn bộ module.
 - Admin có `effective_permissions()` rỗng; `require_module()` từ chối truy cập nghiệp vụ.
 - `require_action()` chỉ cho Admin bypass module `employees`; Admin không bypass edit/delete nữa.
-- Middleware `enforce_api_permissions()` vẫn có exception Admin edit/delete; đây là lỗ hổng đồng bộ cần sửa nếu muốn Admin tuyệt đối không nghiệp vụ.
+- Middleware `enforce_api_permissions()` đã bỏ exception Admin edit/delete; Admin nghiệp vụ bị 403, trừ employees/settings/document storage.
 - `schedules` đã nằm trong `MODULES`; không còn xử lý đặc biệt ngoài MODULES.
 - Employee lấy quyền override tài khoản nếu `permissions` là dict; nếu không, lấy cấu hình role trong `system_settings`; nếu không có thì dùng default role.
 
@@ -180,15 +180,16 @@ ObjectId được trả API dưới dạng chuỗi. Quan hệ người dùng th�
 - `effective_permissions()` rỗng.
 - `require_module()` chặn Admin truy cập nghiệp vụ.
 - `require_action()` cho Admin bypass module employees để quản trị nhân sự.
-- Middleware vẫn cho Admin edit/delete mọi module; dependency router có thể chặn route cụ thể.
-- `require_roles("admin", "manager")` vẫn cho Admin vào route role-specific; cần kiểm tra từng route trước khi coi Admin hoàn toàn quản trị-only.
+- Middleware đã bỏ Admin edit/delete mọi module; Admin nghiệp vụ 403.
+- `require_roles("admin", "manager")` còn lại chủ yếu storage POST; cần kiểm tra từng route.
 - Admin Dashboard/Sidebar chỉ quản trị: overview, nhân viên, phòng ban, storage/integration, audit, settings.
+- Admin không được dùng nghiệp vụ chính; middleware/require_module chặn Admin.
 
 ### Manager
 
-- `has_permission()` luôn true.
-- `effective_permissions()` trả toàn bộ action cho toàn bộ module.
-- Manager có quyền nghiệp vụ đầy đủ.
+- `has_permission()` kiểm tra action trong `effective_permissions()`.
+- `effective_permissions()` dùng per-user override hoặc role config; nếu không có config, manager fallback toàn bộ action.
+- Manager có quyền nghiệp vụ theo effective permissions.
 - Quản lý tài khoản Employee: tạo chỉ role employee, sửa/xóa tài khoản employee.
 - Settings permission user chỉ Admin; Manager không còn chỉnh quyền tài khoản.
 
@@ -214,17 +215,23 @@ ObjectId được trả API dưới dạng chuỗi. Quan hệ người dùng th�
 
 - Router gắn trực tiếp database, khó test/maintain theo domain.
 - Middleware permission và dependency permission có logic trùng lặp nhưng không hoàn toàn giống nhau.
-- Middleware Admin edit/delete và route role-specific `require_roles("admin","manager")` còn có thể làm test/API behavior khác dependency.
+- Middleware Admin edit/delete đã đồng bộ 403 nghiệp vụ.
+- Route role-specific `require_roles("admin","manager")` còn lại chủ yếu storage POST; cần kiểm tra từng route.
 - Một số router dùng role trực tiếp thay vì action permission.
 - Có nhiều luồng Google song song.
 - Tệp Drive/cục bộ nằm ngoài MongoDB; backup database không bao gồm tệp.
 - MongoDB và lịch sử AI có thể chứa dữ liệu nhạy cảm.
 - Python/pytest chưa được chạy trong môi trường kiểm tra hiện tại. Không có snapshot pytest mới đáng tin cậy.
 - Test cũ expect Admin truy cập nghiệp vụ và dashboard href cũ; cần cập nhật theo Admin quản trị-only và dashboard iframe.
-- OAuth login Google/Microsoft chưa insert `auth_sessions`; online/offline Admin overview có thể thiếu người OAuth.
-- Gemini/SMTP status cấu hình-only đang dùng `status="active"` khi không probe; UI có thể hiểu nhầm là hoạt động thật.
-- `main.py` startup vẫn có `webbrowser.open`; đây là cơ chế tự mở browser khi chạy trực tiếp.
+- OAuth login Google/Microsoft đã insert `auth_sessions`; online/offline Admin overview tính OAuth.
+- Gemini/SMTP status cấu hình-only trả `status="configured"`; chỉ probe thực tế trả `active`.
+- Tổng quan Admin không còn thẻ SMTP; Kho lưu trữ & Tích hợp không còn SMTP detail/card.
+- `main.py` startup trực tiếp không còn `webbrowser.open`; không tự mở browser/tab.
+- Google Calendar success link dùng `APP_URL`, không hardcode localhost.
 - Storage Manager dùng chung Google Admin chỉ khi binding owner là Admin hoặc chưa có binding và có Admin active.
+- Audit log cũ thiếu result hiển thị `unknown/Không xác định`, không giả định success.
+- Department delete còn race count → delete; cần transaction/atomic nếu muốn tuyệt đối.
+- Google Workspace Calendar/Drive API chưa có require_module Admin; Admin có thể dùng Calendar/Drive nếu gọi API trực tiếp.
 
 ## 11. Kết luận
 

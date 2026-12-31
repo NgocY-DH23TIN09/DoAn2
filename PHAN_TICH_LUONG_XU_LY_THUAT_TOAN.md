@@ -47,9 +47,10 @@ Request
   - POST → add
   - PUT/PATCH → edit
   - DELETE → delete
-- Admin: middleware cho phép employees, settings, document storage và mọi edit/delete.
+- Admin: middleware cho phép employees, settings, document storage.
+- Admin: middleware không còn cho phép mọi edit/delete nghiệp vụ.
 - Admin: middleware chặn add/view route nghiệp vụ không thuộc exception.
-- Middleware Admin edit/delete vẫn là lỗ hổng đồng bộ; dependency router có thể chặn route cụ thể.
+- Middleware Admin edit/delete đã đồng bộ 403 nghiệp vụ; dependency router có thể chặn route cụ thể.
 - Employee/Manager: `has_permission()` kiểm tra action.
 
 ### Router dependency
@@ -307,11 +308,11 @@ Admin request
  → JSON
 ```
 
-- Overview: account active/locked, online/offline auth_sessions, departments, MongoDB, Google connection count, Gemini/SMTP.
-- OAuth login chưa insert auth_sessions nên online/offline OAuth thiếu.
-- Gemini/SMTP configured-only đang trả active khi không probe.
+- Overview: account active/locked, online/offline auth_sessions, departments, MongoDB, Google connection count, Gemini.
+- OAuth login đã insert auth_sessions nên online/offline OAuth được tính.
+- Gemini/SMTP configured-only trả configured; probe thực tế trả active/error.
 - Audit: search tên/email, date, action, pagination, detail.
-- Storage: Google status, account Google, document library, total documents, Gemini/SMTP config.
+- Storage: Google status, account Google, document library, total documents, Gemini config.
 - Manager dùng Google Admin khi binding owner Admin hoặc chưa có binding và có Admin active.
 
 ## 14. Validation snapshot
@@ -319,6 +320,8 @@ Admin request
 - Dashboard inline JS, dashboard.js, meetings JS, Google workspace JS, documents JS parse thành công bằng Node.
 - Python/pytest chưa chạy trong environment hiện tại.
 - Test cũ expect Admin nghiệp vụ và dashboard href cũ; cần cập nhật.
-- Middleware Admin edit/delete còn không đồng bộ Admin quản trị-only.
-- OAuth login chưa insert auth_sessions.
-- Gemini/SMTP configured-only status cần phân biệt configured/active.
+- Middleware Admin edit/delete đã đồng bộ 403 nghiệp vụ.
+- OAuth login đã insert auth_sessions.
+- Gemini/SMTP configured-only status đã phân biệt configured/active.
+- Google Workspace Calendar/Drive API chưa chặn Admin trực tiếp.
+- Department delete còn race count → delete.

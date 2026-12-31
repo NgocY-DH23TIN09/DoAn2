@@ -24,16 +24,16 @@ Backend FastAPI cung cấp API và trang HTML/Jinja. Frontend HTML/CSS/JavaScrip
 - Dashboard Admin có Tổng quan hệ thống, nhân viên, phòng ban, storage/integration, audit, settings.
 - `require_module()` chặn Admin truy cập nghiệp vụ.
 - `require_action()` chỉ cho Admin bypass module employees.
-- Middleware vẫn cho Admin edit/delete mọi module; dependency router có thể chặn route cụ thể.
+- Middleware đã bỏ Admin edit/delete mọi module; Admin nghiệp vụ 403.
 - Một số endpoint role-specific `require_roles("admin","manager")` vẫn cho Admin; cần kiểm tra từng route.
 
 ### Manager
 
 - Nếu không có per-user override và không có role config, Manager có toàn bộ action.
 - Nếu có role config/per-user override, Manager dùng quyền cấu hình đó.
-- Có quyền nghiệp vụ đầy đủ.
+- Có quyền nghiệp vụ theo effective permissions.
 - Có thể tạo tài khoản Employee.
-- Có thể chỉnh quyền Employee qua settings permission.
+- Không còn chỉnh quyền tài khoản; chỉ Admin chỉnh quyền per-user.
 - Không thể chỉnh quyền Admin/Manager qua route permission user.
 
 ### Employee
@@ -194,12 +194,14 @@ Backend FastAPI cung cấp API và trang HTML/Jinja. Frontend HTML/CSS/JavaScrip
 
 ## 13. Tổng quan Admin, audit, storage
 
-- Tổng quan Admin: tài khoản active/locked, online/offline auth_sessions, phòng ban, MongoDB, Google Drive, Gemini, SMTP.
-- Online/offline hiện dùng auth_sessions nhưng OAuth login chưa insert session.
+- Tổng quan Admin: tài khoản active/locked, online/offline auth_sessions, phòng ban, MongoDB, Google Drive, Gemini.
+- OAuth login Google/Microsoft đã insert auth_sessions.
 - Audit Admin: search tên/email, date, action, pagination, detail từ audit_logs.
-- Storage Admin: Google status, account Google, document library, total documents, Gemini/SMTP config.
+- Storage Admin: Google status, account Google, document library, total documents, Gemini config.
 - Storage Admin có nút kiểm tra kết nối và kích hoạt/đồng bộ.
-- Gemini/SMTP status cấu hình-only có thể hiển thị active khi không probe.
+- Gemini/SMTP status cấu hình-only trả configured; probe thực tế trả active/error.
+- Tổng quan Admin không còn thẻ SMTP.
+- Kho lưu trữ & Tích hợp không còn SMTP card/detail.
 
 ## 14. Báo cáo và cài đặt
 
@@ -232,6 +234,8 @@ Backend FastAPI cung cấp API và trang HTML/Jinja. Frontend HTML/CSS/JavaScrip
 - Dashboard inline JS, dashboard.js, meetings JS, Google workspace JS, documents JS đã parse thành công bằng Node.
 - Python/pytest chưa chạy trong environment hiện tại.
 - Test cũ expect Admin truy cập nghiệp vụ và dashboard href cũ; cần cập nhật.
-- Middleware Admin edit/delete còn không đồng bộ với yêu cầu Admin quản trị-only.
-- OAuth login chưa insert auth_sessions.
-- Gemini/SMTP configured-only status cần phân biệt configured/active.
+- Middleware Admin edit/delete đã đồng bộ 403 nghiệp vụ.
+- OAuth login đã insert auth_sessions.
+- Gemini/SMTP configured-only status đã phân biệt configured/active.
+- Google Workspace Calendar/Drive API chưa chặn Admin trực tiếp.
+- Department delete còn race count → delete.

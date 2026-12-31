@@ -60,7 +60,7 @@ document.addEventListener("DOMContentLoaded", () => {
         .then(user => {
             canReviewDocuments = ["admin", "manager"].includes(user?.role) &&
                 user.permissions?.includes("documents") && user.permissions?.includes("assistant");
-            canDeleteDocuments = user?.role === "admin" ||
+            canDeleteDocuments =
                 (user?.role === "manager" && user.permissions?.includes("documents"));
             updateProposalControls();
             updateDeleteDocumentControl();

@@ -47,8 +47,9 @@ Request
   - POST → add
   - PUT/PATCH → edit
   - DELETE → delete
-- Admin: cho phép employees, settings, document storage và mọi edit/delete.
-- Admin: chặn add/view route nghiệp vụ không thuộc exception.
+- Admin: middleware cho phép employees, settings, document storage và mọi edit/delete.
+- Admin: middleware chặn add/view route nghiệp vụ không thuộc exception.
+- Middleware Admin edit/delete vẫn là lỗ hổng đồng bộ; dependency router có thể chặn route cụ thể.
 - Employee/Manager: `has_permission()` kiểm tra action.
 
 ### Router dependency
@@ -57,7 +58,8 @@ Request
 - `require_roles`: role exact.
 - `require_module`: module access.
 - `require_action`: action permission.
-- `require_action` Admin bypass employees hoặc edit/delete.
+- `require_action` Admin chỉ bypass employees.
+- `require_module` Admin 403 nghiệp vụ.
 
 Hai lớp permission có thể khác nhau. Route role-specific không dùng action permission.
 
@@ -112,7 +114,7 @@ Employee request
 
 ### Permission user
 
-`PUT /api/v1/settings/permissions/users/{id}` chỉ Admin/Manager.
+`PUT /api/v1/settings/permissions/users/{id}` chỉ Admin.
 
 - Target phải Employee.
 - Validate module/action.
@@ -272,7 +274,7 @@ Nếu request khác đã update, request còn lại nhận conflict 409.
 
 - Employee query assignee_id = user id.
 - Employee update/delete chỉ task assignee của mình.
-- Manager/Admin theo role/middleware.
+- Manager theo effective_permissions; Admin 403 ở require_module/require_action trừ route role-specific.
 - Update status dùng patch riêng.
 - Task response ObjectId string.
 
@@ -295,11 +297,28 @@ Google Workspace OAuth riêng cho Calendar/Drive.
 
 `credentials.json` và token cục bộ vẫn tồn tại song song.
 
-## 13. Validation snapshot
+## 13. Admin overview, audit, storage
 
-- Compileall thành công.
-- Test Employee permission mới: passed.
-- Full pytest: 63 passed, 21 failed.
-- Failures chủ yếu 403 permission/middleware.
-- Test document storage/workflow có expectation cũ hoặc route/action không đồng bộ.
-- Không coi suite xanh cho đến khi code/test đồng bộ.
+```text
+Admin request
+ → require_roles("admin")
+ → overview/audit/storage endpoint
+ → MongoDB/auth_sessions/settings/document_storage/google_workspace
+ → JSON
+```
+
+- Overview: account active/locked, online/offline auth_sessions, departments, MongoDB, Google connection count, Gemini/SMTP.
+- OAuth login chưa insert auth_sessions nên online/offline OAuth thiếu.
+- Gemini/SMTP configured-only đang trả active khi không probe.
+- Audit: search tên/email, date, action, pagination, detail.
+- Storage: Google status, account Google, document library, total documents, Gemini/SMTP config.
+- Manager dùng Google Admin khi binding owner Admin hoặc chưa có binding và có Admin active.
+
+## 14. Validation snapshot
+
+- Dashboard inline JS, dashboard.js, meetings JS, Google workspace JS, documents JS parse thành công bằng Node.
+- Python/pytest chưa chạy trong environment hiện tại.
+- Test cũ expect Admin nghiệp vụ và dashboard href cũ; cần cập nhật.
+- Middleware Admin edit/delete còn không đồng bộ Admin quản trị-only.
+- OAuth login chưa insert auth_sessions.
+- Gemini/SMTP configured-only status cần phân biệt configured/active.

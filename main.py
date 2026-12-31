@@ -147,13 +147,14 @@ async def enforce_api_permissions(request: Request, call_next):
             if user is not None and user.get("role") == "admin":
                 if (
                     module == "employees"
-                    or module == "approvals"
                     or path.startswith("/api/v1/settings")
                     or path == "/api/v1/documents/storage"
-                    or action in {"edit", "delete"}
                 ):
                     return await call_next(request)
-                return JSONResponse(status_code=403, content={"detail": "Tài khoản Admin chỉ được sửa, xóa và quản trị tài khoản."})
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Tài khoản Admin chỉ quản trị, không được truy cập chức năng nghiệp vụ."},
+                )
             if user is not None and action and not has_permission(user, module, action):
                 return JSONResponse(status_code=403, content={"detail": "Bạn không có quyền thực hiện thao tác này."})
     return await call_next(request)

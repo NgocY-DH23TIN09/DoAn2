@@ -78,12 +78,14 @@ DoAn2/
 
 ### `backend/permissions.py`
 
-- `MODULES`: employees, documents, tasks, meetings, document_archive, assistant, reports.
+- `MODULES`: employees, documents, tasks, meetings, approvals, document_archive, assistant, reports, schedules.
 - `ACTIONS`: view, add, edit, delete.
-- Manager có toàn bộ action trên toàn bộ module.
-- Admin có `effective_permissions()` rỗng; middleware/router có ngoại lệ quản trị riêng.
+- Manager dùng per-user permissions nếu có; nếu không có override, dùng cấu hình role trong `system_settings`; nếu không có cấu hình, manager có toàn bộ action trên toàn bộ module.
+- Admin có `effective_permissions()` rỗng; `require_module()` từ chối truy cập nghiệp vụ.
+- `require_action()` chỉ cho Admin bypass module `employees`; Admin không bypass edit/delete nữa.
+- Middleware `enforce_api_permissions()` vẫn có exception Admin edit/delete; đây là lỗ hổng đồng bộ cần sửa nếu muốn Admin tuyệt đối không nghiệp vụ.
+- `schedules` đã nằm trong `MODULES`; không còn xử lý đặc biệt ngoài MODULES.
 - Employee lấy quyền override tài khoản nếu `permissions` là dict; nếu không, lấy cấu hình role trong `system_settings`; nếu không có thì dùng default role.
-- `schedules` được xử lý đặc biệt bởi `has_permission()` vì lịch không nằm trong `MODULES`.
 
 ### `backend/routers/auth.py`
 
@@ -92,7 +94,7 @@ DoAn2/
 - `require_roles()` kiểm tra role.
 - `require_module()` kiểm tra module.
 - `require_action()` kiểm tra action.
-- `require_action()` hiện cho Admin bypass khi module `employees` hoặc action `edit/delete`; đây là ngoại lệ quản trị hiện tại.
+- `require_action()` hiện cho Admin bypass khi module `employees`; Admin không bypass action edit/delete.
 - `/api/auth/me` trả `permissions` và `permission_actions`.
 
 ### Router hiện có
@@ -117,6 +119,9 @@ DoAn2/
 - `frontend/templates/` chứa login, dashboard, documents, tasks, meetings, google_workspace.
 - `frontend/static/js/` chứa logic fetch API.
 - `dashboard.js` dùng `dashboardUser.permissions` và `permission_actions` để ẩn/hiện nút.
+- Dashboard shell dùng iframe cho Công việc, Tài liệu, Phòng họp và Google Workspace; các trang con vẫn giữ API/JS hiện có.
+- Sidebar Admin có 6 mục: Tổng quan hệ thống, Quản lý nhân viên, Quản lý phòng ban, Kho lưu trữ & Tích hợp, Nhật ký hoạt động, Cài đặt & Phân quyền.
+- Admin đăng nhập tự chuyển sang Tổng quan hệ thống.
 - `auth.js` lưu access token và xử lý session.
 - `documents.js`, `tasks.js`, `meetings.js`, `google-workspace.js` xử lý từng màn hình.
 - Ẩn nút phía frontend chỉ là UX; backend vẫn là nguồn quyền cuối cùng.
@@ -173,10 +178,11 @@ ObjectId được trả API dưới dạng chuỗi. Quan hệ người dùng th�
 ### Admin
 
 - `effective_permissions()` rỗng.
-- Middleware cho phép Admin truy cập employees, settings, document storage và mọi action edit/delete.
-- Router `require_action()` cho Admin bypass employees hoặc edit/delete.
-- Một số router dùng `require_roles("admin")` hoặc `require_roles("admin", "manager")` nên không theo action permission.
-- Admin không dùng nghiệp vụ thường ngày theo UX dashboard; nhưng middleware/router có thể cho Admin edit/delete một số route.
+- `require_module()` chặn Admin truy cập nghiệp vụ.
+- `require_action()` cho Admin bypass module employees để quản trị nhân sự.
+- Middleware vẫn cho Admin edit/delete mọi module; dependency router có thể chặn route cụ thể.
+- `require_roles("admin", "manager")` vẫn cho Admin vào route role-specific; cần kiểm tra từng route trước khi coi Admin hoàn toàn quản trị-only.
+- Admin Dashboard/Sidebar chỉ quản trị: overview, nhân viên, phòng ban, storage/integration, audit, settings.
 
 ### Manager
 
@@ -184,7 +190,7 @@ ObjectId được trả API dưới dạng chuỗi. Quan hệ người dùng th�
 - `effective_permissions()` trả toàn bộ action cho toàn bộ module.
 - Manager có quyền nghiệp vụ đầy đủ.
 - Quản lý tài khoản Employee: tạo chỉ role employee, sửa/xóa tài khoản employee.
-- Settings permission user chỉ cho Admin/Manager; Manager không thể chỉnh quyền Admin/Manager.
+- Settings permission user chỉ Admin; Manager không còn chỉnh quyền tài khoản.
 
 ### Employee
 
@@ -194,7 +200,7 @@ ObjectId được trả API dưới dạng chuỗi. Quan hệ người dùng th�
 - Với `employees.add`, Employee chỉ tạo tài khoản role employee.
 - Với `employees.edit`, Employee chỉ sửa tài khoản employee và không đổi role.
 - Với `employees.delete`, Employee chỉ xóa tài khoản employee.
-- Employee không thể cấp quyền cho tài khoản khác qua settings; route permission update chỉ Admin/Manager.
+- Employee không thể cấp quyền cho tài khoản khác; route permission update chỉ Admin.
 
 ## 9. Các đường dẫn tương thích
 
@@ -208,12 +214,17 @@ ObjectId được trả API dưới dạng chuỗi. Quan hệ người dùng th�
 
 - Router gắn trực tiếp database, khó test/maintain theo domain.
 - Middleware permission và dependency permission có logic trùng lặp nhưng không hoàn toàn giống nhau.
-- Admin bypass edit/delete trong middleware và require_action có thể làm test/API behavior khác route role-specific.
+- Middleware Admin edit/delete và route role-specific `require_roles("admin","manager")` còn có thể làm test/API behavior khác dependency.
 - Một số router dùng role trực tiếp thay vì action permission.
 - Có nhiều luồng Google song song.
 - Tệp Drive/cục bộ nằm ngoài MongoDB; backup database không bao gồm tệp.
 - MongoDB và lịch sử AI có thể chứa dữ liệu nhạy cảm.
-- Full pytest snapshot hiện tại: 63 passed, 21 failed, 2 warnings. Các lỗi chủ yếu là 403 permission/middleware và expectation cũ; cần sửa code/test đồng bộ trước khi coi suite xanh.
+- Python/pytest chưa được chạy trong môi trường kiểm tra hiện tại. Không có snapshot pytest mới đáng tin cậy.
+- Test cũ expect Admin truy cập nghiệp vụ và dashboard href cũ; cần cập nhật theo Admin quản trị-only và dashboard iframe.
+- OAuth login Google/Microsoft chưa insert `auth_sessions`; online/offline Admin overview có thể thiếu người OAuth.
+- Gemini/SMTP status cấu hình-only đang dùng `status="active"` khi không probe; UI có thể hiểu nhầm là hoạt động thật.
+- `main.py` startup vẫn có `webbrowser.open`; đây là cơ chế tự mở browser khi chạy trực tiếp.
+- Storage Manager dùng chung Google Admin chỉ khi binding owner là Admin hoặc chưa có binding và có Admin active.
 
 ## 11. Kết luận
 

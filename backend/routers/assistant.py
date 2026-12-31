@@ -225,7 +225,7 @@ def api_analyze_and_propose(
 def api_approve_proposal(
     document_id: str,
     req: ProposalApproveRequest,
-    current_user: dict = Depends(require_roles("admin", "manager")),
+    current_user: dict = Depends(require_roles("manager")),
 ):
     if not ObjectId.is_valid(document_id):
         raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")

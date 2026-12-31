@@ -2,8 +2,8 @@
 
 Ứng dụng quản lý văn bản, công việc và biên bản họp; tích hợp tóm tắt và hỏi đáp tài liệu bằng Gemini.
 # Sinh viên thực hiện
- -Võ Thị Ngọc Ý - 237258
- -Lớp: DH23TIN09
+ - Võ Thị Ngọc Ý - 237258
+ - Lớp: DH23TIN09
  
 ## DEMO
   - Link demo: https://doan2s.onrender.com

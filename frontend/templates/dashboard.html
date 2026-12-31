@@ -827,7 +827,6 @@
                 const mongoConnected = data.mongodb.status === "connected";
                 const driveConnected = data.google_drive.status === "connected";
                 const geminiActive = data.gemini.status === "active";
-                const smtpActive = data.smtp.status === "active";
                 cards.innerHTML =
                     statusCard("Tổng số tài khoản", account.total, `${account.active} đang hoạt động · ${account.locked} bị khóa`, "indigo", "users") +
                     statusCard("Đang online", presence.online, `${presence.offline} tài khoản offline theo auth_sessions`, "emerald", "radio") +
@@ -835,8 +834,7 @@
                     statusCard("Tổng số phòng ban", data.departments, "Số phòng ban hiện có trong MongoDB", "amber", "building-2") +
                     statusCard("MongoDB", mongoConnected ? "Đã kết nối" : "Lỗi", data.mongodb.message, mongoConnected ? "emerald" : "rose", "database") +
                     statusCard("Google Drive", driveConnected ? "Đã kết nối" : "Chưa kết nối", `${data.google_drive.connected_accounts} tài khoản Google có kết nối`, driveConnected ? "emerald" : "slate", "cloud") +
-                    statusCard("Gemini AI", geminiActive ? "Hoạt động" : data.gemini.status === "error" ? "Lỗi" : data.gemini.status === "configured" ? "Đã cấu hình" : "Chưa cấu hình", data.gemini.message, geminiActive ? "emerald" : data.gemini.status === "error" ? "rose" : data.gemini.status === "configured" ? "amber" : "slate", "sparkles") +
-                    statusCard("SMTP", smtpActive ? "Hoạt động" : data.smtp.status === "error" ? "Lỗi" : data.smtp.status === "configured" ? "Đã cấu hình" : "Chưa cấu hình", data.smtp.message, smtpActive ? "emerald" : data.smtp.status === "error" ? "rose" : data.smtp.status === "configured" ? "amber" : "slate", "mail");
+                    statusCard("Gemini AI", geminiActive ? "Hoạt động" : data.gemini.status === "error" ? "Lỗi" : data.gemini.status === "configured" ? "Đã cấu hình" : "Chưa cấu hình", data.gemini.message, geminiActive ? "emerald" : data.gemini.status === "error" ? "rose" : data.gemini.status === "configured" ? "amber" : "slate", "sparkles");
                 errorBox.hidden = true;
                 updated.textContent = `Cập nhật ${new Date(data.updated_at).toLocaleString("vi-VN")}`;
                 if (window.lucide) lucide.createIcons();

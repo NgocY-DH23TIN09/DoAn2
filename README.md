@@ -13,10 +13,7 @@ Là một hệ thống văn phòng số tích hợp trợ lý AI, nhằm số h�
     ## CHÚ Ý: dựa án có chức năng khá nhiều nên chạy rất chậm vì vậy khi test mọi người nên lưu ý nha.
     
     ## LƯU Ý NHỎ:  Mọi người nên vào admin và xem có kết nối với google Workspase chưa rồi hả vào manager sửa dụng để test đc chức năng tài liệu và phòng họp. Nếu mọi người vào manager chức năng tài liệu mà thấy chưa kết nối được với google và mọi người vào google driver & lịch nếu thấy đã kết nối nhưng vẫn không test được chức năng tài liệu thì quay lại Admin kiểm tra lại Google Drive & Kho tài liệu bấm google Workspase xem đã kết nối chưa nha.
-<<<<<<< HEAD
 
-=======
->>>>>>> a5c3ffe (Update NexusOffice)
 ## Chức năng chính
 
 - Đăng nhập JWT, quản lý tài khoản, vai trò và phân quyền theo module.

@@ -4,11 +4,15 @@
 # Sinh viên thực hiện
  - Võ Thị Ngọc Ý - 237258
  - Lớp: DH23TIN09
+ - Khoa: Công nghệ thông tin
+ - Trường Công nghệ số và trí tuệ nhân tạo- Trường Đại học Nam Cần Thơ
  
 ## DEMO
   - Link demo: https://doan2s.onrender.com
   - Tài khoản Quản trị viên:admin/Admin@1234567
   - Tài khoản quản lý: manager/ Manager@123
+    ## CHÚ Ý: dựa án có chức năng khá nhiều nên chạy rất chậm vì vậy khi test mọi người nên lưu ý.
+    ## Mọi người nên vào admin và xem có kết nối với google Workspase chưa rồi hả vào manager sửa dụng để test đc chức năng tài liệu và phòng họp. Nếu mọi người vào manager chức năng tài liệu mà thấy chưa kết nối được với google và mọi người vào google driver & lịch nếu thấy đã kết nối nhưng vẫn không test được chức năng tài liệu thì quay lại Admin kiểm tra lại Google Drive & Kho tài liệu bấm google Workspase xem đã kết nối chưa nha.
 
 ## Yêu cầu
 
